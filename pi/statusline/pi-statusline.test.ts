@@ -98,7 +98,7 @@ type Footer = { render(width: number): string[]; dispose(): void };
 
 type FooterControls = { selectModel(provider: string): void; setProvider(provider: string): void };
 type FooterOptions = {
-	provider?: string; modelId?: string; codexBin?: string; quotaEnabled?: boolean; claudeEnabled?: boolean;
+	provider?: string; modelId?: string; codexBin?: string; quotaEnabled?: boolean; claudeQuotaMode?: "auto" | "0" | "1";
 	cwd?: string; divergenceEnabled?: boolean; branch?: string | null;
 	/** Shared account-quota cache directory; each footer gets a private temporary one by default. */
 	quotaCacheDir?: string;
@@ -148,7 +148,8 @@ async function withFooter(
 	process.env.PI_STATUSLINE_CODEX_QUOTA_TIMEOUT = "2000";
 	if (options.codexBin) process.env.PI_STATUSLINE_CODEX_BIN = options.codexBin;
 	if (options.quotaEnabled) process.env.PI_STATUSLINE_CODEX_QUOTA = "1";
-	if (options.claudeEnabled) process.env.PI_STATUSLINE_CLAUDE_QUOTA = "1";
+	if (options.claudeQuotaMode === "auto") delete process.env.PI_STATUSLINE_CLAUDE_QUOTA;
+	if (options.claudeQuotaMode === "1") process.env.PI_STATUSLINE_CLAUDE_QUOTA = "1";
 	if (options.divergenceEnabled) process.env.PI_STATUSLINE_GIT_DIVERGENCE = "1";
 	let renders = 0;
 	const handlers = registeredHandlers();
@@ -179,7 +180,7 @@ async function withFooter(
 			},
 		);
 		assert.ok(component);
-		const sources = Number(Boolean(options.quotaEnabled)) + Number(Boolean(options.claudeEnabled));
+		const sources = Number(Boolean(options.quotaEnabled)) + Number(process.env.PI_STATUSLINE_CLAUDE_QUOTA !== "0");
 		if (sources > 0) await waitFor(() => renders >= sources);
 		await run(component, statuses, {
 			setProvider(provider) { ctx.model.provider = provider; },
@@ -488,7 +489,7 @@ test("looks up Codex quota for every provider and makes no lookup when disabled"
 	});
 });
 
-async function withFakeClaude(run: (invocations: () => Promise<number>) => Promise<void>): Promise<void> {
+async function withFakeClaude(run: (invocations: () => Promise<number>) => Promise<void>, panel?: string): Promise<void> {
 	const directory = await mkdtemp(join(tmpdir(), "pi-footer-claude-"));
 	const log = join(directory, "invocations");
 	const fixture = new URL("../quota/fixtures/claude-usage-2.1.302.json", import.meta.url);
@@ -498,7 +499,10 @@ async function withFakeClaude(run: (invocations: () => Promise<number>) => Promi
 		await writeFile(join(directory, "claude"), `#!${process.execPath}
 const fs = require("node:fs");
 fs.appendFileSync(${JSON.stringify(log)}, "usage\\n");
-process.stdout.write(fs.readFileSync(${JSON.stringify(fileURLToPath(fixture))}, "utf8"));
+const result = JSON.parse(fs.readFileSync(${JSON.stringify(fileURLToPath(fixture))}, "utf8"));
+const panel = ${JSON.stringify(panel)};
+if (panel !== undefined) result.result = panel;
+process.stdout.write(JSON.stringify(result));
 `, { mode: 0o700 });
 		process.env.PATH = `${directory}:${previousPath ?? ""}`;
 		await run(async () => (await readFile(log, "utf8")).split("\n").filter(Boolean).length);
@@ -558,9 +562,26 @@ test("shows GPT and Claude account quotas together, independent of the active mo
 				await sleep(200);
 				assert.equal((await methods()).filter((method) => method === "account/rateLimits/read").length, 1);
 				assert.equal(await invocations(), 1);
-			}, { ...codexOptions(binary, "anthropic"), claudeEnabled: true });
+			}, { ...codexOptions(binary, "anthropic"), claudeQuotaMode: "auto" });
 		});
 	});
+});
+
+test("honours the Claude quota override in both footer layouts without hiding turn limits", async () => {
+	const panel = "You are currently using your subscription to power your Claude Code usage\n\nWhat's contributing to your usage?";
+	await withFakeClaude(async (invocations) => {
+		for (const [index, claudeQuotaMode] of (["0", "auto", "1"] as const).entries()) {
+			await withFooter((footer, statuses) => {
+				statuses.set("claude-rate-limit", claudeStatus({ status: "rejected", utilization: null }));
+				for (const layout of ["compact", "table"]) {
+					const cells = claudeCells(footer, layout);
+					assert.equal(cells.includes("Claude ?"), claudeQuotaMode === "1");
+					assert.ok(cells.includes("Claude turn 5h limit"));
+				}
+			}, { claudeQuotaMode, provider: "pi-claude-cli" });
+			assert.equal(await invocations(), index);
+		}
+	}, panel);
 });
 
 test("polls Claude account usage every 15 minutes and dims it only after a missed refresh", () => {
@@ -576,9 +597,9 @@ test("concurrent footers share one Claude lookup through the host cache", async 
 				assert.match(plainLines(first.render(300)), /Claude 5h ▮▯▯▯▯ · wk ▮▮▮▯▯/);
 				await withFooter((second) => {
 					assert.match(plainLines(second.render(300)), /Claude 5h ▮▯▯▯▯ · wk ▮▮▮▯▯/);
-				}, { claudeEnabled: true, quotaCacheDir });
+				}, { claudeQuotaMode: "auto", quotaCacheDir });
 				assert.equal(await invocations(), 1);
-			}, { claudeEnabled: true, quotaCacheDir });
+			}, { claudeQuotaMode: "auto", quotaCacheDir });
 		});
 	} finally {
 		await rm(quotaCacheDir, { recursive: true, force: true });
@@ -645,7 +666,7 @@ test("suppresses routine turn telemetry behind a fresh account snapshot but keep
 			statuses.set("claude-rate-limit", claudeStatus({ status: "rejected", rateLimitType: "seven_day", utilization: null }));
 			assert.ok(compact().includes("Claude turn Wk limit"), compact().join(" | "));
 			assert.equal(compact().length, 2);
-		}, { provider: "pi-claude-cli", modelId: "claude-opus-5-5", claudeEnabled: true });
+		}, { provider: "pi-claude-cli", modelId: "claude-opus-5-5", claudeQuotaMode: "auto" });
 	});
 });
 

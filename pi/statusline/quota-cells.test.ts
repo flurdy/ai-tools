@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { claudeAccountUsage, type ClaudeAccountUsage } from "./claude-usage.ts";
+import { claudeAccountUsage, parseClaudeAccountUsage, type ClaudeAccountUsage } from "./claude-usage.ts";
 import type { ClaudeQuotaView } from "./claude-quota.ts";
 import { selectCodexQuotaSnapshot, type CodexQuotaSnapshot } from "./codex-quota.ts";
 import { accountQuotaCells, adapterAlertVisible, type AccountQuotaInput, type Tone } from "./quota-cells.ts";
@@ -190,6 +190,22 @@ test("shows unknown, expired and missing windows as ? rather than zero or old va
 	assert.equal(unreadable.claude, "Claude 5h ? · wk ▮▮▮▯▯ 5d");
 	const empty = accountQuotaCells(input({ claude: source({ session: undefined, week: undefined, fetchedAtMs: NOW }) }), plain);
 	assert.equal(empty.claude, "Claude ?");
+});
+
+test("hides a recognised subscription-only panel unless explicitly requested", () => {
+	const header = "You are currently using your subscription to power your Claude Code usage";
+	const cell = (panel: string, alwaysShowClaude = false, failed = false) => {
+		const snapshot = claudeAccountUsage({ panel, fetchedAtMs: NOW });
+		const cached = parseClaudeAccountUsage(JSON.parse(JSON.stringify(snapshot)));
+		assert.ok(cached);
+		return accountQuotaCells(input({ claude: source(cached, failed), alwaysShowClaude }), plain).claude;
+	};
+	const panel = header + "\n\nWhat's contributing to your usage?\n30%  Start fresh";
+	assert.equal(cell(panel), undefined);
+	assert.equal(cell(panel, true), "Claude ?");
+	assert.equal(cell(panel, false, true), "Claude ?");
+	assert.equal(cell(header + "\nUsage temporarily unavailable"), "Claude ?");
+	assert.equal(cell(header + "\nCurrent week (Opus): 10% used"), "Claude ?");
 });
 
 test("distinguishes disabled, loading, failed and last-good sources", async () => {

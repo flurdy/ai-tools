@@ -37,6 +37,7 @@ export interface AccountQuotaInput extends Partial<QuotaFit> {
 	/** Undefined when the source is disabled. */
 	codex: SourceState<CodexQuotaSnapshot> | undefined;
 	claude: SourceState<ClaudeAccountUsage> | undefined;
+	alwaysShowClaude?: boolean;
 }
 
 type UsageWindow = Pick<ClaudeAccountWindow, "usedPercent" | "resetsAtMs">;
@@ -107,8 +108,11 @@ function claudeCell(input: AccountQuotaInput, paint: Paint): string | undefined 
 	const source = input.claude;
 	const usage = source?.value;
 	if (!source || !usage) return source?.failed ? paint("dim", "Claude ?") : undefined;
-	if (!usage.session && !usage.week) return paint("dim", "Claude ?");
 	const stale = input.nowMs - usage.fetchedAtMs > source.staleAfterMs;
+	if (!usage.session && !usage.week) {
+		if (usage.subscriptionOnly && !stale && !source.failed && !input.alwaysShowClaude) return undefined;
+		return paint("dim", "Claude ?");
+	}
 	const options = gaugeOptions(input, stale, paint);
 	const session = windowGauge(usage.session, "h", options);
 	const week = windowGauge(usage.week, "d", options);

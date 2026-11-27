@@ -339,7 +339,8 @@ export default function piStatusline(pi: ExtensionAPI): void {
 			const claudeRefreshMs = envMilliseconds("PI_STATUSLINE_CLAUDE_QUOTA_TTL", CLAUDE_QUOTA_REFRESH_MS, 60_000);
 			const claudeStaleMs = envMilliseconds("PI_STATUSLINE_CLAUDE_QUOTA_STALE", CLAUDE_QUOTA_STALE_MS, 60_000);
 			const claudeTimeoutMs = envMilliseconds("PI_STATUSLINE_CLAUDE_QUOTA_TIMEOUT", CLAUDE_QUOTA_TIMEOUT_MS, 1000);
-			const claudeCache = process.env.PI_STATUSLINE_CLAUDE_QUOTA === "0"
+			const claudeQuotaMode = process.env.PI_STATUSLINE_CLAUDE_QUOTA;
+			const claudeCache = claudeQuotaMode === "0"
 				? undefined
 				: new SnapshotCache({
 					load: sharedLoad({
@@ -449,9 +450,11 @@ export default function piStatusline(pi: ExtensionAPI): void {
 					...fit,
 					codex: codexCache && { value: codexCache.value, failed: codexCache.failed, staleAfterMs: codexStaleMs },
 					claude: claudeCache && { value: claudeCache.value, failed: claudeCache.failed, staleAfterMs: claudeStaleMs },
+					alwaysShowClaude: claudeQuotaMode === "1",
 				}, (tone, text) => theme.fg(tone, text));
 				const claudeSnapshot = claudeCache?.value;
-				const claudeSnapshotFresh = Boolean(claudeSnapshot && nowMs - claudeSnapshot.fetchedAtMs <= claudeStaleMs);
+				const claudeSnapshotFresh = Boolean(claudeSnapshot && (claudeSnapshot.session || claudeSnapshot.week)
+					&& nowMs - claudeSnapshot.fetchedAtMs <= claudeStaleMs);
 				const claudeTurn = claudeQuotaView(ctx.model?.provider, statuses.get(CLAUDE_QUOTA_STATUS_KEY), nowMs);
 				const turn = claudeTurn && adapterAlertVisible(claudeTurn, claudeSnapshotFresh) ? claudeTurnCell(claudeTurn, fit.gaugeWidth) : "";
 				const openRouterCredits = openRouterCreditsCache?.credits;

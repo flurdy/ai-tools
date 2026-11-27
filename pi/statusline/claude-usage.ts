@@ -13,6 +13,7 @@ const RESET_GRACE_MS = 60 * 60_000;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const SESSION_LABEL = "Current session";
 const WEEK_LABEL = "Current week (all models)";
+const SUBSCRIPTION_HEADER = "You are currently using your subscription to power your Claude Code usage";
 
 export const CLAUDE_USAGE_ARGS: readonly string[] = ["-p", "/usage", "--no-session-persistence", "--output-format", "json"];
 
@@ -46,6 +47,7 @@ export interface ParsedUsageWindow {
 export interface ParsedUsagePanel {
 	windows: ParsedUsageWindow[];
 	unrecognisedLines: number;
+	subscriptionOnly: boolean;
 }
 
 export interface ClaudeAccountWindow {
@@ -57,6 +59,8 @@ export interface ClaudeAccountWindow {
 export interface ClaudeAccountUsage {
 	session: ClaudeAccountWindow | undefined;
 	week: ClaudeAccountWindow | undefined;
+	/** The recognised subscription summary reports no windows, not a guarantee of unlimited use. */
+	subscriptionOnly?: true;
 	fetchedAtMs: number;
 }
 
@@ -174,9 +178,14 @@ function normalizeLine(line: string): string {
 export function parseClaudeUsagePanel(snapshot: ClaudeUsageSnapshot, cleanLine: (line: string) => string = normalizeLine): ParsedUsagePanel {
 	const windows: ParsedUsageWindow[] = [];
 	let unrecognisedLines = 0;
+	let summaryLines = 0;
+	let hasSubscriptionHeader = false;
 	for (const rawLine of snapshot.panel.split("\n")) {
 		const line = cleanLine(rawLine);
 		if (/^what['’]s contributing/i.test(line)) break;
+		if (!line) continue;
+		summaryLines++;
+		if (line === SUBSCRIPTION_HEADER) hasSubscriptionHeader = true;
 		const limit = /^(Current [^:]{1,80}):\s*(.+)$/.exec(line);
 		if (!limit) {
 			if (/%|\bused\b|\bresets?\b|\blimit\b/i.test(line)) unrecognisedLines++;
@@ -184,7 +193,7 @@ export function parseClaudeUsagePanel(snapshot: ClaudeUsageSnapshot, cleanLine: 
 		}
 		windows.push(parseWindow(limit[1], limit[2], snapshot.fetchedAtMs));
 	}
-	return { windows, unrecognisedLines };
+	return { windows, unrecognisedLines, subscriptionOnly: hasSubscriptionHeader && summaryLines === 1 };
 }
 
 /** Environment variables that route Claude Code elsewhere than its claude.ai login. */
@@ -228,16 +237,23 @@ export function parseClaudeAccountUsage(value: unknown): ClaudeAccountUsage | un
 	const session = parseWindowValue(usage.session);
 	const week = parseWindowValue(usage.week);
 	if (session === null || week === null) return undefined;
-	return { session, week, fetchedAtMs: usage.fetchedAtMs };
+	const snapshot: ClaudeAccountUsage = { session, week, fetchedAtMs: usage.fetchedAtMs };
+	if (usage.subscriptionOnly !== undefined) {
+		if (usage.subscriptionOnly !== true || session || week) return undefined;
+		snapshot.subscriptionOnly = true;
+	}
+	return snapshot;
 }
 
 export function claudeAccountUsage(snapshot: ClaudeUsageSnapshot): ClaudeAccountUsage {
-	const { windows } = parseClaudeUsagePanel(snapshot);
+	const { windows, subscriptionOnly } = parseClaudeUsagePanel(snapshot);
 	const pick = (label: string): ClaudeAccountWindow | undefined => {
 		const window = windows.find((candidate) => candidate.label === label);
 		return window && { usedPercent: window.usedPercent, resetsAtMs: window.resetsAtMs };
 	};
-	return { session: pick(SESSION_LABEL), week: pick(WEEK_LABEL), fetchedAtMs: snapshot.fetchedAtMs };
+	const usage: ClaudeAccountUsage = { session: pick(SESSION_LABEL), week: pick(WEEK_LABEL), fetchedAtMs: snapshot.fetchedAtMs };
+	if (subscriptionOnly) usage.subscriptionOnly = true;
+	return usage;
 }
 
 function shown(value: unknown): string {
