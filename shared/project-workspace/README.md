@@ -305,7 +305,8 @@ overrides the remote). A repository entry with `"beadsStore": "workspace"` in
 and sync, counts, and status query the root store once for it. Uninitialized stores are
 skipped and reported. `bd` refuses conflicting merges and non-fast-forward pushes itself, so
 a failing store is reported, the remaining stores still run, and the command returns
-non-zero; resolve that store by hand and rerun. `make beads-sync-check` lists the store
+non-zero; resolve that store by hand and rerun. The output shows elapsed time for each attempted
+pull and push, plus the total store-loop time. `make beads-sync-check` lists the store
 set and the intended action without contacting any remote. Git `REPO` selection does not narrow
 Beads synchronization; it always covers the unique-store set and requires separate confirmation.
 Neither status nor Git sync automatically starts Beads synchronization.

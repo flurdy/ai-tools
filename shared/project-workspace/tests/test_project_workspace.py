@@ -2792,13 +2792,15 @@ all-status: custom-status
         result = self.run_cli("beads-sync", "--workspace", str(workspace))
 
         self.assertIn("=== BEADS SYNC ===", result.stdout)
+        timing = r"\(pull \d+\.\d{2}s, push \d+\.\d{2}s\)"
         self.assertRegex(
-            result.stdout, r"(?m)^workspace \(\.\) +\| pulled then pushed via origin$"
+            result.stdout, rf"(?m)^workspace \(\.\) +\| pulled then pushed via origin {timing}$"
         )
         self.assertRegex(
             result.stdout,
-            r"(?m)^own-store \(repos/own-store\) +\| pulled then pushed via origin$",
+            rf"(?m)^own-store \(repos/own-store\) +\| pulled then pushed via origin {timing}$",
         )
+        self.assertRegex(result.stdout, r"(?m)^Total sync time: \d+\.\d{2}s$")
         self.assertRegex(
             result.stdout,
             r"(?m)^untracked \(repos/untracked\) +\| skipped \(Beads store is not initialized\)$",
@@ -2823,6 +2825,7 @@ all-status: custom-status
             result.stdout, r"(?m)^workspace \(\.\) +\| would pull then push via leonidas$"
         )
         self.assertNotIn("shared (repos/shared)", result.stdout)
+        self.assertNotIn("Total sync time:", result.stdout)
         self.assertNotIn("bd dolt", self.command_log.read_text(encoding="utf-8"))
 
     def test_beads_sync_reports_store_failures_without_stopping(self) -> None:
@@ -2836,11 +2839,15 @@ all-status: custom-status
         )
 
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("ERROR: pull failed: merge conflict in issues", result.stdout)
         self.assertRegex(
             result.stdout,
-            r"(?m)^own-store \(repos/own-store\) +\| pulled then pushed via origin$",
+            r"(?m)ERROR: pull failed: merge conflict in issues \(pull \d+\.\d{2}s\)$",
         )
+        self.assertRegex(
+            result.stdout,
+            r"(?m)^own-store \(repos/own-store\) +\| pulled then pushed via origin \(pull .+, push .+\)$",
+        )
+        self.assertRegex(result.stdout, r"(?m)^Total sync time: \d+\.\d{2}s$")
         commands = self.command_log.read_text(encoding="utf-8")
         self.assertEqual(2, commands.count("bd dolt pull --remote origin"))
         self.assertEqual(1, commands.count("bd dolt push --remote origin"))

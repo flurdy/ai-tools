@@ -2429,11 +2429,16 @@ def beads_sync_store(directory: Path, remote: str, dry_run: bool) -> SyncOutcome
         return SyncOutcome("skipped (Beads store is not initialized)")
     if dry_run:
         return SyncOutcome(f"would pull then push via {remote}")
+    timings = []
     for verb in ("pull", "push"):
+        started = monotonic()
         error = run_sync_step(["bd", "dolt", verb, "--remote", remote], directory)
+        timings.append(f"{verb} {monotonic() - started:.2f}s")
         if error is not None:
-            return SyncOutcome(f"ERROR: {verb} failed: {error}", failed=True)
-    return SyncOutcome(f"pulled then pushed via {remote}")
+            return SyncOutcome(
+                f"ERROR: {verb} failed: {error} ({', '.join(timings)})", failed=True
+            )
+    return SyncOutcome(f"pulled then pushed via {remote} ({', '.join(timings)})")
 
 
 def beads_sync_workspace(root: Path, remote: str, dry_run: bool) -> bool:
@@ -2444,10 +2449,13 @@ def beads_sync_workspace(root: Path, remote: str, dry_run: bool) -> bool:
     success = True
     targets = beads_store_targets(workspace_root, manifest)
     width = label_width(targets)
+    started = monotonic()
     for name, relative_path, directory in targets:
         outcome = beads_sync_store(directory, remote, dry_run)
-        print(f"{name} ({relative_path})".ljust(width) + f" | {outcome.summary}")
+        print(f"{name} ({relative_path})".ljust(width) + f" | {outcome.summary}", flush=True)
         success = success and not outcome.failed
+    if not dry_run:
+        print(f"Total sync time: {monotonic() - started:.2f}s")
     print()
     return success
 
