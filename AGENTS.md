@@ -45,6 +45,21 @@ not a generic archive folder.
 - Always ask for explicit user permission immediately before `git push`, force-push, tag pushes, or `bd dolt push`. Approval from an earlier task or session does not carry forward.
 - Run every remote or destructive Git action as its own visible command. Never hide one behind another command or inside an `&&` chain.
 
+### Attended workspace sync exception
+
+When this checkout is a registered member of a validated workspace with an explicit attended-sync
+policy, that workspace may include it in one visible invocation of each reviewed target:
+
+- `make sync-check`: fetch and update remote-tracking refs only, after fresh fetch approval.
+- `make sync`: fetch, fast-forward and push non-force to the verified same-name branch on the
+  disclosed upstream. Show the current preview and get separate fresh approval before running it.
+- `make beads-sync`: after `make beads-sync-check`, show the unique stores and destinations and get
+  independent fresh approval for sequential pull and non-force push to the configured Beads remote.
+
+The exact checkout/store, destinations and effective recipes must match the disclosures. This
+exception grants no raw commands, force, tags, rebase, recovery, remote changes or guard bypass.
+Outside these targets the per-command rules above still apply.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:ca08a54f -->
 ## Issue Tracking
 
