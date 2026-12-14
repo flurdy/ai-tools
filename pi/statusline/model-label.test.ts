@@ -51,10 +51,16 @@ test("preserves the OR marker only for the OpenRouter route", () => {
 	assert.equal(modelLabel(undefined, "gpt-6.1-sol"), "Sol 6.1");
 });
 
-test("drops Latest only for Gemini Neon in the footer and active-run label", () => {
-	const id = "google/gemini-neon-latest";
-	assert.equal(modelLabel("openrouter", id), "OR Gemini Neon");
-	assert.equal(activeModelLabel("openrouter", id, "low"), "Running: OR Gemini Neon · thinking low");
+for (const name of ["Argon", "Carbon", "Hydrogen", "Neon"]) {
+	test(`drops Latest for Gemini ${name} in the footer and active-run label`, () => {
+		const id = `google/gemini-${name.toLowerCase()}-latest`;
+		const label = `OR Gemini ${name}`;
+		assert.equal(modelLabel("openrouter", id), label);
+		assert.equal(activeModelLabel("openrouter", id, "low"), `Running: ${label} · thinking low`);
+	});
+}
+
+test("preserves other Gemini variants and their suffixes", () => {
 	assert.equal(shortModel("google/gemini-neon-preview"), "Gemini Neon Preview");
 	assert.equal(shortModel("google/gemini-flash-latest"), "Gemini Flash Latest");
 });
