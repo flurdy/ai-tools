@@ -55,8 +55,8 @@ Avoid loading a second copy of an already installed extension when using `-e`.
 - `PI_STATUSLINE_QUOTA_CACHE=0` — disable the host-shared account quota cache; each footer then looks up on its own.
 - `PI_STATUSLINE_QUOTA_CACHE_DIR=<absolute path>` — private directory for the shared cache (default `$XDG_RUNTIME_DIR/pi-statusline`, otherwise `pi-statusline` under `$XDG_CACHE_HOME` or `~/.cache`).
 - `PI_STATUSLINE_OPENROUTER_WARN=0` — disable large-context OpenRouter warnings.
-- `PI_STATUSLINE_OPENROUTER_WARN_TOKENS=100000` — absolute context-token warning interval; `0` disables token-based warnings.
-- `PI_STATUSLINE_OPENROUTER_WARN_COST=1` — estimated uncached input-cost warning interval in dollars; `0` disables cost-based warnings.
+- `PI_STATUSLINE_OPENROUTER_WARN_TOKENS=500000` — absolute context-token warning interval; `0` disables token-based warnings.
+- `PI_STATUSLINE_OPENROUTER_WARN_COST=2` — estimated uncached input-cost warning interval in dollars; `0` disables cost-based warnings.
 - `PI_STATUSLINE_OPENROUTER_PROJECT=...` — project passed to `secret-api-key lookup openrouter_management`; falls back to `SECRET_API_KEY_PROJECT`.
 - `PI_STATUSLINE_OPENROUTER_MANAGEMENT_KEY=...` — legacy explicit management key fallback; prefer the keyring lookup.
 - `PI_STATUSLINE_OPENROUTER_CREDITS=0` — disable the OpenRouter credit-balance lookup even when a key is configured.
@@ -160,7 +160,7 @@ The latest prompt is taken from your submitted input, so it can expose task deta
 
 ## OpenRouter large-context advisory
 
-The advisory is enabled by default only for models whose Pi provider is `openrouter`. It warns immediately after a manual model switch when the existing conversation is already above a threshold, includes newly submitted text and images before the first request, and checks again before each continuing tool-loop turn. The defaults warn at 100,000 context tokens or $1 of estimated uncached input. Further warnings occur only when the next multiple of either configured threshold is crossed, and are deduplicated by session and model. Session restore and `/reload` therefore do not repeat a warning for a band already shown in the current Pi process.
+The advisory is enabled by default only for models whose Pi provider is `openrouter`. It warns immediately after a manual model switch when the existing conversation is already above a threshold, includes newly submitted text and images before the first request, and checks again before each continuing tool-loop turn. The defaults warn at 500,000 context tokens or $2 of estimated uncached input. Further warnings occur only when the next multiple of either configured threshold is crossed, and are deduplicated by session and model. Session restore and `/reload` therefore do not repeat a warning for a band already shown in the current Pi process.
 
 The cost figure is a local estimate: current context tokens multiplied by the active model's Pi-configured request-wide input rate. Before the first request, submitted text uses Pi's conservative four-characters-per-token estimate and each image adds 1,200 tokens. The estimate assumes all context is billed as uncached input and excludes output, exact provider payload adjustments, cache discounts, routing changes, account credits, and provider billing corrections. The notification labels it `estimated uncached input` and omits it when pricing metadata is missing or invalid. It never queries OpenRouter billing or account spend.
 

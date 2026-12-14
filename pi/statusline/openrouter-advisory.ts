@@ -25,8 +25,8 @@ export type AdvisoryState = Map<string, AdvisoryBands>;
 
 type ModelSelectSource = "set" | "cycle" | "restore";
 
-const DEFAULT_TOKEN_THRESHOLD = 100_000;
-const DEFAULT_COST_THRESHOLD = 1;
+const DEFAULT_TOKEN_THRESHOLD = 500_000;
+const DEFAULT_COST_THRESHOLD = 2;
 const CHARS_PER_TOKEN = 4;
 const TOKENS_PER_IMAGE = 1200;
 const MAX_STATE_ENTRIES = 100;

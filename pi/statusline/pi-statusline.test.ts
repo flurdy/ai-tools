@@ -27,7 +27,7 @@ function model(provider = "openrouter") {
 	return {
 		provider,
 		id: "openai/statusline-integration-test",
-		cost: { input: 5 },
+		cost: { input: 3 },
 	};
 }
 
@@ -62,7 +62,7 @@ test("wires manual model selection to a visible OpenRouter warning", () => {
 
 	handlers.get("model_select")?.(
 		{ model: selectedModel, previousModel: undefined, source: "set" },
-		context("integration-model-select", 200_000, notifications, selectedModel),
+		context("integration-model-select", 500_000, notifications, selectedModel),
 	);
 
 	assert.equal(notifications.length, 1);
@@ -75,11 +75,11 @@ test("includes a submitted prompt when it crosses the first-request threshold", 
 
 	handlers.get("before_agent_start")?.(
 		{ prompt: "four", images: undefined, systemPrompt: "", systemPromptOptions: {} },
-		context("integration-prompt", 99_999, notifications),
+		context("integration-prompt", 499_999, notifications),
 	);
 
 	assert.equal(notifications.length, 1);
-	assert.match(notifications[0] ?? "", /100,000 context tokens/);
+	assert.match(notifications[0] ?? "", /500,000 context tokens/);
 });
 
 test("wires continuing turns to threshold crossing without tool-loop spam", () => {
@@ -87,9 +87,9 @@ test("wires continuing turns to threshold crossing without tool-loop spam", () =
 	const handlers = registeredHandlers();
 	const turn = handlers.get("turn_start");
 
-	turn?.({ turnIndex: 0, timestamp: 0 }, context("integration-turn", 99_999, notifications));
-	turn?.({ turnIndex: 1, timestamp: 1 }, context("integration-turn", 100_000, notifications));
-	turn?.({ turnIndex: 2, timestamp: 2 }, context("integration-turn", 100_000, notifications));
+	turn?.({ turnIndex: 0, timestamp: 0 }, context("integration-turn", 499_999, notifications));
+	turn?.({ turnIndex: 1, timestamp: 1 }, context("integration-turn", 500_000, notifications));
+	turn?.({ turnIndex: 2, timestamp: 2 }, context("integration-turn", 500_000, notifications));
 
 	assert.equal(notifications.length, 1);
 });
