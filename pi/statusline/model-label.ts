@@ -18,6 +18,7 @@ export function shortModel(id: string): string {
 		const model = variant ? `${variant} ${gpt[1]}` : `GPT-${gpt[1]}`;
 		return `${model}${isPro ? "+" : ""}`;
 	}
+	if (s === "gemini-neon-latest") return "Gemini Neon";
 	const gemini = s.match(/^gemini[-_ ]?(\d+(?:\.\d+)?)(?:[-_ ]+(.+))?$/);
 	if (gemini) {
 		const variant = titleModelWords(

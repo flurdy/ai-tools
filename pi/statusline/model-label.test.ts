@@ -51,6 +51,14 @@ test("preserves the OR marker only for the OpenRouter route", () => {
 	assert.equal(modelLabel(undefined, "gpt-6.1-sol"), "Sol 6.1");
 });
 
+test("drops Latest only for Gemini Neon in the footer and active-run label", () => {
+	const id = "google/gemini-neon-latest";
+	assert.equal(modelLabel("openrouter", id), "OR Gemini Neon");
+	assert.equal(activeModelLabel("openrouter", id, "low"), "Running: OR Gemini Neon · thinking low");
+	assert.equal(shortModel("google/gemini-neon-preview"), "Gemini Neon Preview");
+	assert.equal(shortModel("google/gemini-flash-latest"), "Gemini Flash Latest");
+});
+
 test("uses the same short label for the active model and current thinking level", () => {
 	for (const [id, label] of shortenedModels) {
 		assert.equal(activeModelLabel("openai-codex", id, "xhigh"), `Running: ${label} · thinking xhigh`);
