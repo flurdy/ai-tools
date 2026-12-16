@@ -60,6 +60,10 @@ make verify-apply
 
 This links the statusline, Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links the `codex-quota` and `claude-quota` CLIs into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
 
+For attended bulk installs, the workspace supplies its reviewed Python link planner via
+`WORKSPACE_LINK_PLANNER`. Only that mode uses `make apply-plan` and
+`make apply EXPECT_PLAN_SHA256=<digest>`; it refuses collisions and leaves matching links intact.
+
 This does not install settings, launchers, `APPEND_SYSTEM.md`, session-mode, skill-model-router, or watch-loop. Install session-mode separately for guard indicators and `/leases`; the statusline reads its published statuses without a package dependency (see [statusline installation](pi/statusline/README.md)). Restart Pi after first linking an extension; `/reload` loads later changes.
 
 ## Verify

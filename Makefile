@@ -65,6 +65,10 @@ check-skill-spotlight:
 check-goal-baseline:
 	node --test tests/goal-baseline.test.mjs
 
+# The workspace supplies its reviewed planner for digest-bound runs only.
+.PHONY: apply-plan
+export PI_EXTENSIONS_DIR PI_THEMES_DIR BIN_DIR
+ifeq ($(origin EXPECT_PLAN_SHA256),undefined)
 apply:
 	@set -e; case "$(BIN_DIR)" in ""|/|[!/]*) echo "BIN_DIR must be an absolute non-root path" >&2; exit 1;; esac; \
 	check_link() { \
@@ -101,6 +105,25 @@ apply:
 	ln -sfn "$(CURDIR)/pi/quota/openrouter-quota.ts" "$(BIN_DIR)/openrouter-quota"
 	$(MAKE) verify-apply
 	@echo "Restart Pi to discover newly linked extensions; ensure $(BIN_DIR) is on Pi's PATH for the quota helpers."
+else
+export EXPECT_PLAN_SHA256
+apply: run-planned-install
+	@$(MAKE) verify-apply
+endif
+
+.PHONY: run-planned-install
+apply-plan run-planned-install:
+	@python3 "$${WORKSPACE_LINK_PLANNER:?workspace link planner required}" $(if $(filter apply-plan,$@),apply-plan,apply) ai-tools \
+		PI_EXTENSIONS_DIR:flurdy-statusline:pi/statusline \
+		PI_EXTENSIONS_DIR:flurdy-kitty-tab-title.ts:pi/kitty-tab-title/pi-kitty-tab-title.ts \
+		PI_EXTENSIONS_DIR:flurdy-notify.ts:pi/notify/pi-notify.ts \
+		PI_EXTENSIONS_DIR:flurdy-task-session-name.ts:pi/task-session-name/pi-task-session-name.ts \
+		PI_EXTENSIONS_DIR:flurdy-prompt-shortcuts.ts:pi/prompt-shortcuts/pi-prompt-shortcuts.ts \
+		PI_EXTENSIONS_DIR:flurdy-skill-spotlight.ts:pi/skill-spotlight/pi-skill-spotlight.ts \
+		PI_THEMES_DIR:flurdy-dark.json:pi/theme/flurdy-dark.json \
+		BIN_DIR:codex-quota:pi/quota/codex-quota.ts \
+		BIN_DIR:claude-quota:pi/quota/claude-quota.ts \
+		BIN_DIR:openrouter-quota:pi/quota/openrouter-quota.ts
 
 verify-apply:
 	test "$$(readlink "$(PI_EXTENSIONS_DIR)/flurdy-statusline")" = "$(CURDIR)/pi/statusline"
