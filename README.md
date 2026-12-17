@@ -24,6 +24,7 @@ This repository is the maintained source for the components documented here. Som
 | [Pi task session names](pi/task-session-name/) | Pi | Names unnamed Orca-hosted sessions after the claimed task or watcher role; never overrides your own name. |
 | [Pi prompt shortcuts](pi/prompt-shortcuts/) | Pi | Manual Continue, Checkpoint, Unblock and Why prompts with idle/draft guards; never approval. |
 | [Pi skill spotlight](pi/skill-spotlight/) | Pi | Opt-in startup tip featuring one loaded skill, outside model context. |
+| [Pi model report](pi/models/) | Pi / shell | `make models` or `pi-models` lists local defaults, scoped models and optional router and second-opinion tables offline. |
 | [Quota helpers](pi/quota/) | Pi / shell | `codex-quota` and `claude-quota` print the Codex weekly quota and credits, and Claude Code's session and weekly usage, as JSON for the `/quota` prompt or a direct check without a model turn. |
 | [Claude launcher](claude/launcher/) | Claude Code | Fish `cl` launcher that picks main checkout, worktree, handoff, or new worktree before starting Claude. |
 | [Pi launcher](pi/launcher/) | Pi | Fish `pl` launcher that picks main checkout, worktree, handoff, or new worktree before starting Pi. |
@@ -58,7 +59,7 @@ make apply
 make verify-apply
 ```
 
-This links the statusline, Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links the `codex-quota` and `claude-quota` CLIs into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
+This links the statusline, Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links `pi-models`, `codex-quota`, `claude-quota` and `openrouter-quota` into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
 
 For attended bulk installs, the workspace supplies its reviewed Python link planner via
 `WORKSPACE_LINK_PLANNER`. Only that mode uses `make apply-plan` and
@@ -68,7 +69,7 @@ This does not install settings, launchers, `APPEND_SYSTEM.md`, session-mode, ski
 
 ## Verify
 
-`make check` runs the root suites listed in the [Makefile](Makefile), including both artifact-hygiene gates, extraction contracts, Pi notification, task session naming, prompt-shortcut and skill-spotlight tests, quota and goal-fixture tests, and Gondolin policy checks. It is not every component's full verification suite. For component-specific tests and checks—such as statusline typechecking, launcher integration tests, or the project-workspace suite—use the commands in that component's README.
+`make check` runs the root suites listed in the [Makefile](Makefile), including both artifact-hygiene gates, extraction contracts, Pi notification, task session naming, prompt-shortcut and skill-spotlight tests, model report, quota and goal-fixture tests, and Gondolin policy checks. It is not every component's full verification suite. For component-specific tests and checks—such as statusline typechecking, launcher integration tests, or the project-workspace suite—use the commands in that component's README.
 
 
 ## Layout
@@ -93,6 +94,7 @@ pi/
   task-session-name/
   prompt-shortcuts/
   skill-spotlight/
+  models/
   quota/
   launcher/
 shared/

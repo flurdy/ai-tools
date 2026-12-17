@@ -5,9 +5,11 @@ BIN_DIR ?= $(HOME)/bin
 
 .DEFAULT_GOAL := help
 
-.PHONY: help apply verify-apply check check-prompt-shortcuts check-notify check-task-session-name check-goal-baseline check-skill-spotlight check-quota check-gondolin-pilot apply-gondolin-pilot verify-gondolin-pilot
+.PHONY: help apply verify-apply models check-models check check-prompt-shortcuts check-notify check-task-session-name check-goal-baseline check-skill-spotlight check-quota check-gondolin-pilot apply-gondolin-pilot verify-gondolin-pilot
 
 help:
+	@echo "make models        Show configured Pi models, defaults and optional routing tables"
+	@echo "make check-models  Test the offline model report (Python 3.10+)"
 	@echo "make check         Test artifact-hygiene gates, resource ownership, Pi UI extensions and goal fixture"
 	@echo "make check-skill-spotlight  Test the opt-in startup skill tip (Node >=22.19)"
 	@echo "make check-notify  Test Pi notifications and managed installation (Node >=22.19)"
@@ -17,7 +19,7 @@ help:
 	@echo "make check-quota   Test all three quota helpers without provider calls (Node >=22.19)"
 	@echo "make check-gondolin-pilot  Syntax and pure confinement policy tests; no VM or download"
 	@echo "make apply-gondolin-pilot PILOT_AGENT_DIR=/absolute/path  Isolated .artifacts agent only"
-	@echo "make apply         Link reviewed Pi resources into $(PI_AGENT_DIR) and the quota helpers into $(BIN_DIR)"
+	@echo "make apply         Link reviewed Pi resources into $(PI_AGENT_DIR) and CLI helpers into $(BIN_DIR)"
 	@echo "make verify-apply  Verify the managed resource and helper links"
 	@echo "BIN_DIR=$(BIN_DIR) (override with an absolute directory on your PATH)"
 
@@ -33,7 +35,14 @@ check:
 	$(MAKE) check-skill-spotlight
 	$(MAKE) check-goal-baseline
 	$(MAKE) check-quota
+	$(MAKE) check-models
 	$(MAKE) check-gondolin-pilot
+
+models:
+	@python3 -B pi/models/pi-models.py
+
+check-models:
+	@python3 -B -m unittest discover -s pi/models
 
 check-gondolin-pilot:
 	node --check pi/experiments/gondolin/index.ts
@@ -86,6 +95,8 @@ apply:
 	check_link "$(CURDIR)/pi/prompt-shortcuts/pi-prompt-shortcuts.ts" "$(PI_EXTENSIONS_DIR)/flurdy-prompt-shortcuts.ts"; \
 	check_link "$(CURDIR)/pi/skill-spotlight/pi-skill-spotlight.ts" "$(PI_EXTENSIONS_DIR)/flurdy-skill-spotlight.ts"; \
 	check_link "$(CURDIR)/pi/theme/flurdy-dark.json" "$(PI_THEMES_DIR)/flurdy-dark.json"; \
+	test -x "$(CURDIR)/pi/models/pi-models.py"; \
+	check_link "$(CURDIR)/pi/models/pi-models.py" "$(BIN_DIR)/pi-models"; \
 	test -x "$(CURDIR)/pi/quota/codex-quota.ts"; \
 	check_link "$(CURDIR)/pi/quota/codex-quota.ts" "$(BIN_DIR)/codex-quota"; \
 	test -x "$(CURDIR)/pi/quota/claude-quota.ts"; \
@@ -100,11 +111,12 @@ apply:
 	ln -sfn "$(CURDIR)/pi/prompt-shortcuts/pi-prompt-shortcuts.ts" "$(PI_EXTENSIONS_DIR)/flurdy-prompt-shortcuts.ts"
 	ln -sfn "$(CURDIR)/pi/skill-spotlight/pi-skill-spotlight.ts" "$(PI_EXTENSIONS_DIR)/flurdy-skill-spotlight.ts"
 	ln -sfn "$(CURDIR)/pi/theme/flurdy-dark.json" "$(PI_THEMES_DIR)/flurdy-dark.json"
+	ln -sfn "$(CURDIR)/pi/models/pi-models.py" "$(BIN_DIR)/pi-models"
 	ln -sfn "$(CURDIR)/pi/quota/codex-quota.ts" "$(BIN_DIR)/codex-quota"
 	ln -sfn "$(CURDIR)/pi/quota/claude-quota.ts" "$(BIN_DIR)/claude-quota"
 	ln -sfn "$(CURDIR)/pi/quota/openrouter-quota.ts" "$(BIN_DIR)/openrouter-quota"
 	$(MAKE) verify-apply
-	@echo "Restart Pi to discover newly linked extensions; ensure $(BIN_DIR) is on Pi's PATH for the quota helpers."
+	@echo "Restart Pi to discover newly linked extensions; ensure $(BIN_DIR) is on Pi's PATH for the CLI helpers."
 else
 export EXPECT_PLAN_SHA256
 apply: run-planned-install
@@ -121,6 +133,7 @@ apply-plan run-planned-install:
 		PI_EXTENSIONS_DIR:flurdy-prompt-shortcuts.ts:pi/prompt-shortcuts/pi-prompt-shortcuts.ts \
 		PI_EXTENSIONS_DIR:flurdy-skill-spotlight.ts:pi/skill-spotlight/pi-skill-spotlight.ts \
 		PI_THEMES_DIR:flurdy-dark.json:pi/theme/flurdy-dark.json \
+		BIN_DIR:pi-models:pi/models/pi-models.py \
 		BIN_DIR:codex-quota:pi/quota/codex-quota.ts \
 		BIN_DIR:claude-quota:pi/quota/claude-quota.ts \
 		BIN_DIR:openrouter-quota:pi/quota/openrouter-quota.ts
@@ -137,6 +150,8 @@ verify-apply:
 	test "$$(readlink "$(PI_EXTENSIONS_DIR)/flurdy-skill-spotlight.ts")" = "$(CURDIR)/pi/skill-spotlight/pi-skill-spotlight.ts"
 	test -f "$(PI_EXTENSIONS_DIR)/flurdy-skill-spotlight.ts"
 	test "$$(readlink "$(PI_THEMES_DIR)/flurdy-dark.json")" = "$(CURDIR)/pi/theme/flurdy-dark.json"
+	test "$$(readlink "$(BIN_DIR)/pi-models")" = "$(CURDIR)/pi/models/pi-models.py"
+	test -x "$(BIN_DIR)/pi-models"
 	test "$$(readlink "$(BIN_DIR)/codex-quota")" = "$(CURDIR)/pi/quota/codex-quota.ts"
 	test -x "$(BIN_DIR)/codex-quota"
 	test "$$(readlink "$(BIN_DIR)/claude-quota")" = "$(CURDIR)/pi/quota/claude-quota.ts"

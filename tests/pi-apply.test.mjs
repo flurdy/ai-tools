@@ -17,6 +17,7 @@ const resources = [
 	["bin/codex-quota", "pi/quota/codex-quota.ts"],
 	["bin/claude-quota", "pi/quota/claude-quota.ts"],
 	["bin/openrouter-quota", "pi/quota/openrouter-quota.ts"],
+	["bin/pi-models", "pi/models/pi-models.py"],
 ];
 
 function fixture(run) {
@@ -58,7 +59,9 @@ test("apply and verify-apply install all managed links idempotently without touc
 	assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), '{"theme":"personal"}\n');
 	assert.equal(readFileSync(join(dir, "extensions/unrelated.ts"), "utf8"), "// unrelated extension\n");
 	assert.equal(readFileSync(join(dir, "bin/unrelated"), "utf8"), "preserve this command\n");
-	for (const helper of ["codex-quota", "claude-quota", "openrouter-quota"]) {
+	for (const [destination, source] of resources) {
+		if (!destination.startsWith("bin/")) continue;
+		const helper = destination.slice(4);
 		const help = spawnSync(helper, ["--help"], {
 			cwd: dir, env: { ...process.env, HOME: dir, PATH: `${dir}/bin:${process.env.PATH}` },
 			encoding: "utf8", timeout: 5000,
@@ -67,7 +70,7 @@ test("apply and verify-apply install all managed links idempotently without touc
 		assert.match(help.stdout, new RegExp(`usage: ${helper}`));
 		rmSync(join(dir, "bin", helper));
 		assert.notEqual(make(dir, "verify-apply").status, 0, `missing ${helper} must fail verification`);
-		symlinkSync(join(root, "pi/quota", `${helper}.ts`), join(dir, "bin", helper));
+		symlinkSync(join(root, source), join(dir, destination));
 	}
 	rmSync(join(dir, "extensions/flurdy-notify.ts"));
 	assert.notEqual(make(dir, "verify-apply").status, 0, "missing notifier must fail verification");
@@ -87,6 +90,7 @@ test("apply honours an absolute BIN_DIR override with spaces", () => fixture((di
 	assert.equal(readlinkSync(join(bin, "codex-quota")), join(root, "pi/quota/codex-quota.ts"));
 	assert.equal(readlinkSync(join(bin, "claude-quota")), join(root, "pi/quota/claude-quota.ts"));
 	assert.equal(readlinkSync(join(bin, "openrouter-quota")), join(root, "pi/quota/openrouter-quota.ts"));
+	assert.equal(readlinkSync(join(bin, "pi-models")), join(root, "pi/models/pi-models.py"));
 	assert.equal(existsSync(join(dir, "bin")), false, "override must not also install into default bin");
 	succeeded(make(dir, "verify-apply", variables));
 	rmSync(join(bin, "codex-quota"));
