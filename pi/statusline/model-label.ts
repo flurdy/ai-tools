@@ -18,8 +18,12 @@ export function shortModel(id: string): string {
 		const model = variant ? `${variant} ${gpt[1]}` : `GPT-${gpt[1]}`;
 		return `${model}${isPro ? "+" : ""}`;
 	}
-	const geminiNamed = s.match(/^gemini-(argon|carbon|hydrogen|neon)-latest$/);
-	if (geminiNamed) return titleModelWords(`gemini-${geminiNamed[1]}`);
+	if (s === "gemini-argon-latest") return "Gemini Argon";
+	const geminiNamed = s.match(/^gemini(?:[-_ ]?(\d+(?:\.\d+)?))?[-_ ]+(carbon|hydrogen|neon)(?:[-_ ]+(.+))?$/);
+	if (geminiNamed) {
+		const [, version, name, suffix] = geminiNamed;
+		return titleModelWords([name, version, suffix === "latest" ? undefined : suffix].filter(Boolean).join(" "));
+	}
 	const gemini = s.match(/^gemini[-_ ]?(\d+(?:\.\d+)?)(?:[-_ ]+(.+))?$/);
 	if (gemini) {
 		const variant = titleModelWords(

@@ -51,17 +51,26 @@ test("preserves the OR marker only for the OpenRouter route", () => {
 	assert.equal(modelLabel(undefined, "gpt-6.1-sol"), "Sol 6.1");
 });
 
-for (const name of ["Argon", "Carbon", "Hydrogen", "Neon"]) {
-	test(`drops Latest for Gemini ${name} in the footer and active-run label`, () => {
-		const id = `google/gemini-${name.toLowerCase()}-latest`;
-		const label = `OR Gemini ${name}`;
-		assert.equal(modelLabel("openrouter", id), label);
-		assert.equal(activeModelLabel("openrouter", id, "low"), `Running: ${label} · thinking low`);
+for (const name of ["Carbon", "Hydrogen", "Neon"]) {
+	test(`shortens Gemini ${name} in the footer and active-run label`, () => {
+		const slug = name.toLowerCase();
+		for (const [id, label] of [
+			[`google/gemini-4-${slug}`, `${name} 4`],
+			[`~google/gemini-${slug}-latest`, name],
+			[`gemini-${slug}`, name],
+		] as const) {
+			assert.equal(modelLabel("google", id), label);
+			assert.equal(modelLabel("openrouter", id), `OR ${label}`);
+			assert.equal(activeModelLabel("openrouter", id, "low"), `Running: OR ${label} · thinking low`);
+		}
 	});
 }
 
-test("preserves other Gemini variants and their suffixes", () => {
-	assert.equal(shortModel("google/gemini-neon-preview"), "Gemini Neon Preview");
+test("preserves Gemini versions, suffixes and unrelated variants", () => {
+	assert.equal(shortModel("google/gemini-neon-preview"), "Neon Preview");
+	assert.equal(shortModel("google/gemini-4.1-carbon-preview"), "Carbon 4.1 Preview");
+	assert.equal(shortModel("google/gemini-argon-latest"), "Gemini Argon");
+	assert.equal(shortModel("gemini-4-neonish"), "Gemini 4 Neonish");
 	assert.equal(shortModel("google/gemini-flash-latest"), "Gemini Flash Latest");
 });
 
