@@ -29,6 +29,7 @@ check:
 	$(MAKE) -C codex/artifact-hygiene-gate test
 	@tests/test-watch-loop-extraction.sh
 	@bash tests/test-session-mode-extraction.sh
+	@bash tests/test-statusline-extraction.sh
 	$(MAKE) check-notify
 	$(MAKE) check-task-session-name
 	$(MAKE) check-prompt-shortcuts
@@ -57,7 +58,7 @@ verify-gondolin-pilot:
 	node pi/experiments/gondolin/install.mjs "$(PILOT_AGENT_DIR)" --check
 
 check-quota:
-	node --test pi/quota/codex-quota-report.test.ts pi/quota/claude-quota-report.test.ts pi/quota/openrouter-quota-report.test.ts pi/statusline/openrouter-credits.test.ts
+	node --test pi/quota/codex-quota-report.test.ts pi/quota/claude-quota-report.test.ts pi/quota/openrouter-quota-report.test.ts
 
 check-task-session-name:
 	node --test pi/task-session-name/pi-task-session-name.test.ts
@@ -88,7 +89,6 @@ apply:
 		fi; \
 		test -e "$$1"; \
 	}; \
-	check_link "$(CURDIR)/pi/statusline" "$(PI_EXTENSIONS_DIR)/flurdy-statusline"; \
 	check_link "$(CURDIR)/pi/kitty-tab-title/pi-kitty-tab-title.ts" "$(PI_EXTENSIONS_DIR)/flurdy-kitty-tab-title.ts"; \
 	check_link "$(CURDIR)/pi/notify/pi-notify.ts" "$(PI_EXTENSIONS_DIR)/flurdy-notify.ts"; \
 	check_link "$(CURDIR)/pi/task-session-name/pi-task-session-name.ts" "$(PI_EXTENSIONS_DIR)/flurdy-task-session-name.ts"; \
@@ -104,7 +104,6 @@ apply:
 	test -x "$(CURDIR)/pi/quota/openrouter-quota.ts"; \
 	check_link "$(CURDIR)/pi/quota/openrouter-quota.ts" "$(BIN_DIR)/openrouter-quota"
 	mkdir -p "$(PI_EXTENSIONS_DIR)" "$(PI_THEMES_DIR)" "$(BIN_DIR)"
-	ln -sfn "$(CURDIR)/pi/statusline" "$(PI_EXTENSIONS_DIR)/flurdy-statusline"
 	ln -sfn "$(CURDIR)/pi/kitty-tab-title/pi-kitty-tab-title.ts" "$(PI_EXTENSIONS_DIR)/flurdy-kitty-tab-title.ts"
 	ln -sfn "$(CURDIR)/pi/notify/pi-notify.ts" "$(PI_EXTENSIONS_DIR)/flurdy-notify.ts"
 	ln -sfn "$(CURDIR)/pi/task-session-name/pi-task-session-name.ts" "$(PI_EXTENSIONS_DIR)/flurdy-task-session-name.ts"
@@ -126,7 +125,6 @@ endif
 .PHONY: run-planned-install
 apply-plan run-planned-install:
 	@python3 "$${WORKSPACE_LINK_PLANNER:?workspace link planner required}" $(if $(filter apply-plan,$@),apply-plan,apply) ai-tools \
-		PI_EXTENSIONS_DIR:flurdy-statusline:pi/statusline \
 		PI_EXTENSIONS_DIR:flurdy-kitty-tab-title.ts:pi/kitty-tab-title/pi-kitty-tab-title.ts \
 		PI_EXTENSIONS_DIR:flurdy-notify.ts:pi/notify/pi-notify.ts \
 		PI_EXTENSIONS_DIR:flurdy-task-session-name.ts:pi/task-session-name/pi-task-session-name.ts \
@@ -139,7 +137,6 @@ apply-plan run-planned-install:
 		BIN_DIR:openrouter-quota:pi/quota/openrouter-quota.ts
 
 verify-apply:
-	test "$$(readlink "$(PI_EXTENSIONS_DIR)/flurdy-statusline")" = "$(CURDIR)/pi/statusline"
 	test "$$(readlink "$(PI_EXTENSIONS_DIR)/flurdy-kitty-tab-title.ts")" = "$(CURDIR)/pi/kitty-tab-title/pi-kitty-tab-title.ts"
 	test "$$(readlink "$(PI_EXTENSIONS_DIR)/flurdy-notify.ts")" = "$(CURDIR)/pi/notify/pi-notify.ts"
 	test -f "$(PI_EXTENSIONS_DIR)/flurdy-notify.ts"

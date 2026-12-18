@@ -64,7 +64,7 @@ From the repository root, with Node >=22.19:
 
 ```bash
 make check-task-session-name
-pi/statusline/node_modules/.bin/tsc -p pi/task-session-name/tsconfig.json
+pi/node_modules/.bin/tsc -p pi/task-session-name/tsconfig.json
 ```
 
 The tests cover claim parsing, quoting, rejection of compound shell syntax, failure and tool filtering,

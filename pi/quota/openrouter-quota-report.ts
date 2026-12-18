@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { fetchOpenRouterCredits, OpenRouterCreditsError, type OpenRouterCredits } from "../statusline/openrouter-credits.ts";
+import { fetchOpenRouterCredits, OpenRouterCreditsError, type OpenRouterCredits } from "../../../pi-statusline/openrouter-credits.ts";
 import { formatLocal, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS, parseQuotaArgs, sanitizeMessage } from "./quota-common.ts";
 
 const SOURCE = "openrouter-account-credits";

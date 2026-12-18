@@ -41,7 +41,7 @@ The optional [skill model router](https://github.com/flurdy/pi-skill-model-route
 | Component | Location | Purpose | Installation note |
 | --- | --- | --- | --- |
 | Flurdy dark theme | [`pi/theme/`](../theme/) | High-contrast Pi theme used by the starter. | Install the theme before selecting `flurdy-dark`. |
-| Statusline | [`pi/statusline/`](../statusline/) | Custom footer with context, model, quota, Git, and session signals. | Optional local extension; review privacy-related display options. |
+| Statusline | [`flurdy/pi-statusline`](https://github.com/flurdy/pi-statusline) | Custom footer with context, model, quota, Git, and session signals. | Optional local extension; review privacy-related display options. |
 | Kitty tab title | [`pi/kitty-tab-title/`](../kitty-tab-title/) | Displays Pi session/repository state in Kitty tabs. | Kitty-specific and optional. |
 | Completion notifications | [`pi/notify/`](../notify/) | Notifies supported terminals after `agent_settled`, never intermediate run ends. | Installed by `make apply`; silent in Orca and unsupported environments. Disable other notifiers to avoid duplicates. |
 | Prompt shortcuts | [`pi/prompt-shortcuts/`](../prompt-shortcuts/) | Manual Continue, Checkpoint, Unblock and Why prompts; not approval. | Installed by `make apply`; TUI-only, with `/quick-*` fallbacks for unsupported chords. |

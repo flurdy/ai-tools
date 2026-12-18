@@ -7,7 +7,6 @@ import test from "node:test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const resources = [
-	["extensions/flurdy-statusline", "pi/statusline"],
 	["extensions/flurdy-kitty-tab-title.ts", "pi/kitty-tab-title/pi-kitty-tab-title.ts"],
 	["extensions/flurdy-notify.ts", "pi/notify/pi-notify.ts"],
 	["extensions/flurdy-task-session-name.ts", "pi/task-session-name/pi-task-session-name.ts"],

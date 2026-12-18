@@ -40,8 +40,8 @@ From the repository root, with Node >=22.19:
 
 ```bash
 make check-notify
-# Optional typecheck using the existing statusline development dependencies:
-pi/statusline/node_modules/.bin/tsc -p pi/notify/tsconfig.json
+# Optional typecheck after `npm ci --prefix pi`:
+pi/node_modules/.bin/tsc -p pi/notify/tsconfig.json
 ```
 
 The deterministic tests cover lifecycle timing, exact protocol bytes, host/transport/mode guards and write failures. Installation tests use disposable directories under ignored `.artifacts/`, exercise apply/verify and collision refusal, and preserve unrelated settings and extensions. `make check` includes these tests. They do not prove a desktop popup was displayed.

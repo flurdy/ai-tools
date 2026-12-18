@@ -22,7 +22,7 @@ Requires Kitty with remote control available to the shell.
 ## Verify agent titles
 
 ```bash
-npm install --prefix pi/statusline --no-package-lock
+npm ci --prefix pi
 make -C shared/kitty test
 ```
 

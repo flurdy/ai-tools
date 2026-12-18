@@ -58,8 +58,8 @@ no prompt content beyond Pi's ordinary skill advertising.
 ```bash
 make check-skill-spotlight
 make check
-# Optional typecheck with existing statusline development dependencies:
-pi/statusline/node_modules/.bin/tsc -p pi/skill-spotlight/tsconfig.json
+# Optional typecheck after `npm ci --prefix pi`:
+pi/node_modules/.bin/tsc -p pi/skill-spotlight/tsconfig.json
 # Real TUI and RPC smoke; needs installed Pi, tmux, Python 3, and Node >=22.19:
 python3 pi/skill-spotlight/smoke.py
 ```

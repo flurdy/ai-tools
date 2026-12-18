@@ -2,6 +2,8 @@
 
 Claude Code statusline command inspired by Bobthefish. It renders Claude's `✦` mark in its own cell so sessions are immediately distinguishable from Pi.
 
+The Pi footer lives in [flurdy/pi-statusline](https://github.com/flurdy/pi-statusline). The two share visual conventions but no code; when a shared convention changes, update both.
+
 ## Files
 
 - `statusline-command.sh`: executable statusline command.

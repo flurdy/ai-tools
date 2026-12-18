@@ -14,7 +14,7 @@ This repository is the maintained source for the components documented here. Som
 | [Claude worktree co-tenancy](claude/worktree-cotenancy/) | Claude Code | Hook and statusline signal warning when two live sessions share a worktree, which the exit dialog can delete out from under one of them. |
 | [Codex artifact-hygiene gate](codex/artifact-hygiene-gate/) | Codex | Reuses the canonical push audit through Codex `PreToolUse(Bash)`. |
 | [Codex Kitty tab title](codex/kitty-tab-title/) | Codex | Codex hook script and `hooks.json` for the same Kitty tab title workflow. |
-| [Pi statusline](pi/statusline/) | Pi | Pi extension for a responsive Bobthefish/Claude-Code-inspired footer with model, session guard, context, git, PR, cost, token, and cache signals. |
+| [Pi statusline](https://github.com/flurdy/pi-statusline) | Pi | Pi extension for a responsive Bobthefish/Claude-Code-inspired footer with model, session guard, context, git, PR, cost, token, and cache signals. |
 | [Pi session mode](https://github.com/flurdy/pi-session-mode) | Pi | Guarded plan mode plus a canonical Git-worktree writer lease for implementation sessions. |
 | [Pi Flurdy dark theme](pi/theme/) | Pi | High-contrast dark theme with clearly separated success green and warning amber. |
 | [Pi `APPEND_SYSTEM.md` example](pi/append-system/) | Pi | Opt-in appended system instructions for concise next steps and safe remote Git operations. |
@@ -25,7 +25,7 @@ This repository is the maintained source for the components documented here. Som
 | [Pi prompt shortcuts](pi/prompt-shortcuts/) | Pi | Manual Continue, Checkpoint, Unblock and Why prompts with idle/draft guards; never approval. |
 | [Pi skill spotlight](pi/skill-spotlight/) | Pi | Opt-in startup tip featuring one loaded skill, outside model context. |
 | [Pi model report](pi/models/) | Pi / shell | `make models` or `pi-models` lists local defaults, scoped models and optional router and second-opinion tables offline. |
-| [Quota helpers](pi/quota/) | Pi / shell | `codex-quota` and `claude-quota` print the Codex weekly quota and credits, and Claude Code's session and weekly usage, as JSON for the `/quota` prompt or a direct check without a model turn. |
+| [Quota helpers](pi/quota/) | Pi / shell | `codex-quota`, `claude-quota` and `openrouter-quota` print the Codex weekly quota and credits, Claude Code's session and weekly usage, and OpenRouter credits as JSON for the `/quota` prompt or a direct check without a model turn. They need a `pi-statusline` checkout beside this one. |
 | [Claude launcher](claude/launcher/) | Claude Code | Fish `cl` launcher that picks main checkout, worktree, handoff, or new worktree before starting Claude. |
 | [Pi launcher](pi/launcher/) | Pi | Fish `pl` launcher that picks main checkout, worktree, handoff, or new worktree before starting Pi. |
 | [Launcher internals](shared/launcher/) | Shared | Provider-neutral context picker and worktree creator used by `cl` and `pl`. |
@@ -47,6 +47,9 @@ the tools here:
 - [flurdy/pi-watch-loop](https://github.com/flurdy/pi-watch-loop) — the independently installed
   protocol-v1 extension for bounded fixed and adaptive watch workflows, with its pre-extraction
   history preserved from this repository.
+- [flurdy/pi-statusline](https://github.com/flurdy/pi-statusline) — the independently installed
+  Pi footer, with its pre-extraction history here. The [quota helpers](pi/quota/) reuse its
+  account fetchers from a sibling checkout; the [Claude statusline](claude/statusline/) stays here.
 
 The Kitty tab title write-up is at <https://flurdy.com/docs/kitty-ai-tabs/>.
 
@@ -59,17 +62,17 @@ make apply
 make verify-apply
 ```
 
-This links the statusline, Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links `pi-models`, `codex-quota`, `claude-quota` and `openrouter-quota` into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
+This links the Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links `pi-models`, `codex-quota`, `claude-quota` and `openrouter-quota` into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
 
 For attended bulk installs, the workspace supplies its reviewed Python link planner via
 `WORKSPACE_LINK_PLANNER`. Only that mode uses `make apply-plan` and
 `make apply EXPECT_PLAN_SHA256=<digest>`; it refuses collisions and leaves matching links intact.
 
-This does not install settings, launchers, `APPEND_SYSTEM.md`, session-mode, skill-model-router, or watch-loop. Install session-mode separately for guard indicators and `/leases`; the statusline reads its published statuses without a package dependency (see [statusline installation](pi/statusline/README.md)). Restart Pi after first linking an extension; `/reload` loads later changes.
+This does not install settings, launchers, `APPEND_SYSTEM.md`, the statusline, session-mode, skill-model-router, or watch-loop; install those from their own repositories. Restart Pi after first linking an extension; `/reload` loads later changes.
 
 ## Verify
 
-`make check` runs the root suites listed in the [Makefile](Makefile), including both artifact-hygiene gates, extraction contracts, Pi notification, task session naming, prompt-shortcut and skill-spotlight tests, model report, quota and goal-fixture tests, and Gondolin policy checks. It is not every component's full verification suite. For component-specific tests and checks—such as statusline typechecking, launcher integration tests, or the project-workspace suite—use the commands in that component's README.
+`make check` runs the root suites listed in the [Makefile](Makefile), including both artifact-hygiene gates, extraction contracts, Pi notification, task session naming, prompt-shortcut and skill-spotlight tests, model report, quota and goal-fixture tests, and Gondolin policy checks. It is not every component's full verification suite. For component-specific tests and checks—such as Pi extension typechecking, launcher integration tests, or the project-workspace suite—use the commands in that component's README. The Pi extensions and quota helpers share one typechecking toolchain: install it with `npm ci --prefix pi`.
 
 
 ## Layout
@@ -85,7 +88,6 @@ codex/
   artifact-hygiene-gate/
   kitty-tab-title/
 pi/
-  statusline/
   theme/
   append-system/
   settings/

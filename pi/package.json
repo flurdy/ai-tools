@@ -1,0 +1,15 @@
+{
+  "name": "@flurdy/ai-tools-pi-dev",
+  "private": true,
+  "description": "Shared typechecking toolchain for the ai-tools Pi components",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@types/node": "24.12.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -8,13 +8,13 @@ Three standalone CLIs print subscription quota or account credits as JSON. They 
 - [`claude-quota`](#claude-quota): the Claude Code account's session and weekly usage windows.
 - [`openrouter-quota`](#openrouter-quota): the explicitly configured OpenRouter account's credits.
 
-`codex-quota` reuses the statusline's [`codex-quota.ts`](../statusline/codex-quota.ts): one `codex app-server`
+`codex-quota` reuses [pi-statusline](https://github.com/flurdy/pi-statusline)'s `codex-quota.ts`: one `codex app-server`
 request for `account/rateLimits/read`, selecting the canonical `codex` bucket and the seven-day
 window by duration. It reads no credential files, scrapes no interactive screen, runs no model turn,
 and never changes the signed-in account, model, limits, or balance. The lookup works whichever
 provider Pi is currently using. `codex-quota` always prints the credit balance; the footer shows it
 only while the weekly gauge is red (see the statusline's
-[critical-only credits](../statusline/README.md#critical-only-credits)).
+[critical-only credits](https://github.com/flurdy/pi-statusline#critical-only-credits)).
 
 ## Install
 
@@ -23,6 +23,10 @@ for `codex-quota` and a signed-in [Claude Code](https://docs.anthropic.com/en/do
 CLI for `claude-quota`, on `PATH`. `openrouter-quota` additionally requires the
 `secret-api-key` helper on `PATH`, an explicit
 `SECRET_API_KEY_PROJECT`, and that project's `openrouter_management` keyring entry.
+
+The helpers import their account fetchers from a [pi-statusline](https://github.com/flurdy/pi-statusline)
+checkout beside this repository (`../pi-statusline`, relative to the ai-tools checkout's real
+path), so keep both checkouts in place. Without it the helpers and their tests fail to load.
 From the ai-tools root:
 
 ```bash
@@ -123,8 +127,8 @@ claude -p "/usage" --no-session-persistence --output-format json
 ```
 
 That is Claude Code's built-in `/usage` command, answered without a model turn or cost, and no
-session is saved. The lookup and panel parser live in the statusline's
-[`claude-usage.ts`](../statusline/claude-usage.ts), which the footer reuses. It runs from the temporary directory, so the caller's project settings do not
+session is saved. The lookup and panel parser live in pi-statusline's `claude-usage.ts`,
+which the footer reuses. It runs from the temporary directory, so the caller's project settings do not
 apply. The helper reads no credential files, sends no prompt, and never signs in or changes
 settings. Options and exit codes match `codex-quota` (`--timeout-ms`, default 10000 ms).
 
@@ -184,7 +188,7 @@ openrouter-quota --timeout-ms 5000
 openrouter-quota --help
 ```
 
-The helper reuses [`fetchOpenRouterCredits`](../statusline/openrouter-credits.ts), not the
+The helper reuses pi-statusline's `fetchOpenRouterCredits`, not the
 rounded footer or its cache. It makes **one GET** to `https://openrouter.ai/api/v1/credits`
 with redirects refused, no retry, no inference and no account/settings mutation. The overall
 timeout bounds key lookup plus HTTP; key lookup is additionally capped at two seconds.
@@ -238,11 +242,11 @@ retrieval timestamps; `/quota` rounds amounts for readability and hides routine 
 
 ## Develop and test
 
-From the ai-tools root, after installing the statusline's development dependencies:
+From the ai-tools root, after installing the shared toolchain with `npm ci --prefix pi`:
 
 ```bash
 make check-quota
-cd pi/quota && ../statusline/node_modules/.bin/tsc --noEmit
+pi/node_modules/.bin/tsc -p pi/quota/tsconfig.json
 ```
 
 The tests drive executables against fake CLIs/keyring helpers and injected HTTP responses;

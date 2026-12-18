@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { type CodexCredits, type CodexQuotaSnapshot, fetchCodexQuotaSnapshot } from "../statusline/codex-quota.ts";
+import { type CodexCredits, type CodexQuotaSnapshot, fetchCodexQuotaSnapshot } from "../../../pi-statusline/codex-quota.ts";
 import { formatLocal, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS, parseQuotaArgs, type ResetTiming, resetTiming, sanitizeMessage } from "./quota-common.ts";
 
 const SOURCE = "codex-cli-account";

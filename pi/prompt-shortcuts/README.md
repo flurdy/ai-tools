@@ -65,7 +65,7 @@ From the repository root:
 ```bash
 make check-prompt-shortcuts
 node --test tests/pi-apply.test.mjs
-pi/statusline/node_modules/.bin/tsc -p pi/prompt-shortcuts/tsconfig.json
+pi/node_modules/.bin/tsc -p pi/prompt-shortcuts/tsconfig.json
 ```
 
 The optional real-host matcher test accepts `PI_TUI_KEYS_MODULE`, an absolute path or file URL to the installed Pi's `pi-tui/dist/keys.js`. Without it, only that host-integration test is skipped; normal unit tests need no Pi runtime dependencies. Local development declarations may be older than Pi 1.4.0; mode dispatch also checks the actual loaded host version before using its newer API.

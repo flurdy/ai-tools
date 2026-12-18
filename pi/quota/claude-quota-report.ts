@@ -5,10 +5,10 @@ import {
 	type ClaudeUsageSnapshot,
 	fetchClaudeUsageSnapshot,
 	parseClaudeUsagePanel,
-} from "../statusline/claude-usage.ts";
+} from "../../../pi-statusline/claude-usage.ts";
 import { formatLocal, MAX_TIMEOUT_MS, MIN_TIMEOUT_MS, parseQuotaArgs, type ResetTiming, resetTiming, sanitizeMessage } from "./quota-common.ts";
 
-export { CLAUDE_USAGE_ARGS, ClaudeQuotaLookupError, type ClaudeUsageSnapshot, fetchClaudeUsageSnapshot, readUsageEnvelope } from "../statusline/claude-usage.ts";
+export { CLAUDE_USAGE_ARGS, ClaudeQuotaLookupError, type ClaudeUsageSnapshot, fetchClaudeUsageSnapshot, readUsageEnvelope } from "../../../pi-statusline/claude-usage.ts";
 
 const SOURCE = "claude-code-usage";
 
