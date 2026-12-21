@@ -1,17 +1,13 @@
-# Pi task session names for Orca
+# Pi task session names for Herdr and Orca
 
-Names an unnamed Pi session in an Orca pane after the task it claimed, so Orca's agent sidebar row
-and terminal tab describe current work instead of the last prompt or a generic `Pi ready`.
+Names an unnamed Pi session after its claimed task or watcher role, for example
+`task-one` or `task-two · watch-release`. Both hosts use the same configuration.
 
-```text
-Pi - ai-tools-8hy - agents
-Pi - agents-go1 · watch-release - agents
-```
-
-The extension only calls Pi's `setSessionName()`. It writes no terminal titles: Orca's managed
-`orca-titlebar-spinner.ts` remains the single title writer and already shows the session name with
-its spinner, needs-input and idle markers. The [Kitty tab title](../kitty-tab-title/) extension keeps
-its Orca guard and is unchanged.
+The extension uses Pi's `setSessionName()`, not a tab rename or a second title writer.
+Orca keeps its managed spinner. In Herdr, the existing [Kitty tab title](../kitty-tab-title/)
+extension can include the session name in the terminal title. Pi reports the name with
+working and done status (OSC 7501); a blocking dialog reports its own title instead.
+A GUI can prefer a manual tab label over the live title.
 
 ## Signals
 
@@ -29,25 +25,31 @@ signal. Failed commands, other tools, multi-ID updates, unsupported flags and fl
 ID are ignored. Only a standalone literal command is accepted; chains, pipelines, redirections,
 substitutions, comments and scripts are ignored because their final exit status cannot prove the
 claim ran successfully. Quoted values and backslash-newline continuations are supported. No model
-or provider calls are made. Jira keys and branches are not used; Orca already shows the branch on
-the worktree card.
+or provider calls are made. Jira keys and branches are not used.
 
 ## Precedence
 
 1. A name you set (`/name`, `--name`, or another extension) always wins. The extension renames only
    an unnamed session or a name it set itself.
 2. Otherwise the latest claimed task, then the watcher role, joined by ` · `.
-3. Without either signal the session stays unnamed and Orca keeps its own fallback label.
+3. Without either signal the session stays unnamed and the host keeps its fallback label.
 
 Each automatic name appends a `session_info` entry and a `flurdy-task-session-name` custom entry to
 the session file. Before each update, ownership is reconstructed from the current session's entries;
 there is no cached session context or subprocess handle. A later `session_info` you wrote, even for
 the same name, leaves the name yours immediately and across reload/resume. Clearing the name
 returns control to automatic naming on the next signal. Automatic names also appear in
-`/resume`, and stay with the session if you later open it outside Orca.
+`/resume`, and stay with the session if you later open it in another terminal.
 
-The extension is active only when `ORCA_PANE_KEY` is set and the session has a UI (interactive or
-RPC), so Kitty/plain terminals and headless child agents are unaffected.
+## Host detection
+
+- Orca: `ORCA_PANE_KEY` and a Pi UI (TUI or RPC), as before.
+- Herdr: interactive Pi TUI, `TERM_PROGRAM=ghostty`, a local `HC_TERMINAL_ID` such as
+  `t1b` and an absolute `HC_TERMINAL_SOCKET` path. Kitty, tmux and screen markers
+  (`KITTY_WINDOW_ID`, `TMUX`, `STY`) exclude this path. Standalone Ghostty is not enough.
+
+These are launch hints, not proof of a live connection. Don't export them globally.
+The extension opens no socket and targets no other terminal. Print and JSON modes stay inactive.
 
 ## Install and rollback
 
@@ -55,8 +57,8 @@ RPC), so Kitty/plain terminals and headless child agents are unaffected.
 installation, then `/reload` for later changes. To roll back, remove that link and `/reload`. Existing
 automatic names stay in session files; rename or keep them with `/name`.
 
-Built against Pi 1.4.0 (`tool_result`, `setSessionName`, `appendEntry`, `ctx.hasUI`) and observed
-with Orca 1.4.230, where a native Pi session name appears in both the sidebar row and the tab.
+Checked with Pi 1.10.0 and Herdr core 0.1.23: the enclosing terminal exposed both
+Herdr markers and reported Pi working. That alone does not verify the rendered labels.
 
 ## Verification
 
@@ -69,5 +71,9 @@ pi/node_modules/.bin/tsc -p pi/task-session-name/tsconfig.json
 
 The tests cover claim parsing, quoting, rejection of compound shell syntax, failure and tool filtering,
 user-name precedence (including same-name manual edits), clearing, reload/resume ownership,
-forged entries, the role vocabulary, and the Orca/UI
-gates. They do not prove what Orca renders; check the sidebar row and tab in an attended session.
+forged entries, the role vocabulary, and host and UI gates.
+
+For an attended check, use an unnamed Pi session in an automatically labelled Herdr tab.
+Observe two different successful claim signals. Compare the session name, tab and agent row
+while working, waiting for input and done. Check that a manual `/name` survives a further
+signal after reload or resume. Terminal metadata alone does not prove what the GUI displays.

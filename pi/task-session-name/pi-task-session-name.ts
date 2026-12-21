@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { basename } from "node:path";
+import { basename, isAbsolute } from "node:path";
 
 const ENTRY_TYPE = "flurdy-task-session-name";
 const TASK_ID = /^[A-Za-z][A-Za-z0-9_]*(?:-[A-Za-z0-9_]+)+(?:\.\d+)*$/;
@@ -151,11 +151,19 @@ function restore(entries: readonly Entry[], currentName: string | undefined): { 
 	return { task, role: restoredRole, owned };
 }
 
+function isHerdrTerminal(env: NodeJS.ProcessEnv): boolean {
+	return env.TERM_PROGRAM === "ghostty"
+		&& /^t[0-9a-z]+$/.test(env.HC_TERMINAL_ID ?? "")
+		&& isAbsolute(env.HC_TERMINAL_SOCKET ?? "")
+		&& !env.KITTY_WINDOW_ID && !env.TMUX && !env.STY;
+}
+
 export default function registerTaskSessionName(pi: ExtensionAPI, env: NodeJS.ProcessEnv = process.env): void {
-	if (!env.ORCA_PANE_KEY) return;
+	const orca = Boolean(env.ORCA_PANE_KEY);
+	if (!orca && !isHerdrTerminal(env)) return;
 
 	const update = (ctx: ExtensionContext, change: { task?: string; role?: string }): void => {
-		if (!ctx.hasUI) return;
+		if (!ctx.hasUI || (!orca && ctx.mode !== "tui")) return;
 		const existing = pi.getSessionName();
 		// Pi names are session-global metadata, so use the same full entry order as getSessionName().
 		const previous = restore(ctx.sessionManager.getEntries(), existing);

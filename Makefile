@@ -13,7 +13,7 @@ help:
 	@echo "make check         Test artifact-hygiene gates, resource ownership, Pi UI extensions and goal fixture"
 	@echo "make check-skill-spotlight  Test the opt-in startup skill tip (Node >=22.19)"
 	@echo "make check-notify  Test Pi notifications and managed installation (Node >=22.19)"
-	@echo "make check-task-session-name  Test Orca task session naming (Node >=22.19)"
+	@echo "make check-task-session-name  Test Herdr and Orca task session naming (Node >=22.19)"
 	@echo "make check-prompt-shortcuts  Test manual Pi quick prompts (Node >=22.19)"
 	@echo "make check-goal-baseline  Check the goal fixture without launching models (Node >=22.19)"
 	@echo "make check-quota   Test all three quota helpers without provider calls (Node >=22.19)"

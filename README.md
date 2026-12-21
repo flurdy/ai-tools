@@ -21,7 +21,7 @@ This repository is the maintained source for the components documented here. Som
 | [Pi settings starter](pi/settings/) | Pi | Redacted global settings starter, component catalog, and explicit safe-MCP configuration boundary. |
 | [Pi Kitty tab title](pi/kitty-tab-title/) | Pi | Pi extension for showing repo/session state in Kitty tab titles, matching the Claude/Codex workflow. |
 | [Pi completion notifications](pi/notify/) | Pi | Terminal notifications after a run fully settles; defers to Orca's host integration. |
-| [Pi task session names](pi/task-session-name/) | Pi | Names unnamed Orca-hosted sessions after the claimed task or watcher role; never overrides your own name. |
+| [Pi task session names](pi/task-session-name/) | Pi | Names unnamed Herdr and Orca sessions after the claimed task or watcher role; never overrides your own name. |
 | [Pi prompt shortcuts](pi/prompt-shortcuts/) | Pi | Manual Continue, Checkpoint, Unblock and Why prompts with idle/draft guards; never approval. |
 | [Pi skill spotlight](pi/skill-spotlight/) | Pi | Opt-in startup tip featuring one loaded skill, outside model context. |
 | [Pi model report](pi/models/) | Pi / shell | `make models` or `pi-models` lists local defaults, scoped models and optional router and second-opinion tables offline. |
@@ -62,7 +62,7 @@ make apply
 make verify-apply
 ```
 
-This links the Kitty tab title, completion notifier, Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links `pi-models`, `codex-quota`, `claude-quota` and `openrouter-quota` into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
+This links the Kitty tab title, completion notifier, Herdr and Orca task session names, prompt shortcuts, skill spotlight, and theme into `~/.pi/agent`, and links `pi-models`, `codex-quota`, `claude-quota` and `openrouter-quota` into `~/bin`. Override the CLI destination with `BIN_DIR`; keep it on Pi's inherited `PATH` (see [quota helper installation](pi/quota/README.md#install)). The installer refuses conflicting resources and leaves unrelated settings untouched. The spotlight remains opt-in via `PI_SKILL_SPOTLIGHT=1` (see [startup tip details](pi/skill-spotlight/README.md)); disable other completion notifiers first (see [notification behavior](pi/notify/README.md)).
 
 For attended bulk installs, the workspace supplies its reviewed Python link planner via
 `WORKSPACE_LINK_PLANNER`. Only that mode uses `make apply-plan` and

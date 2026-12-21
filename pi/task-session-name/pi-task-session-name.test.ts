@@ -5,7 +5,9 @@ import registerTaskSessionName, { claimedTask } from "./pi-task-session-name.ts"
 
 type Entry = { type: string; name?: string; customType?: string; data?: unknown };
 
-function harness(options: { env?: NodeJS.ProcessEnv; entries?: Entry[]; hasUI?: boolean } = {}) {
+const HERDR = { HC_TERMINAL_ID: "t1b", HC_TERMINAL_SOCKET: "/run/herdr/default.sock", TERM_PROGRAM: "ghostty" };
+
+function harness(options: { env?: NodeJS.ProcessEnv; entries?: Entry[]; mode?: "tui" | "rpc" | "json" | "print" } = {}) {
 	let entries: Entry[] = options.entries ?? [];
 	const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
 	const name = (): string | undefined => {
@@ -20,7 +22,8 @@ function harness(options: { env?: NodeJS.ProcessEnv; entries?: Entry[]; hasUI?: 
 		appendEntry: (customType: string, data: unknown) => entries.push({ type: "custom", customType, data }),
 	};
 	registerTaskSessionName(pi as unknown as ExtensionAPI, options.env ?? { ORCA_PANE_KEY: "tab:leaf" });
-	const ctx = { hasUI: options.hasUI ?? true, sessionManager: { getEntries: () => [...entries] } };
+	const mode = options.mode ?? "tui";
+	const ctx = { mode, hasUI: mode === "tui" || mode === "rpc", sessionManager: { getEntries: () => [...entries] } };
 	const emit = (event: string, payload: object) => handlers.get(event)?.({ type: event, ...payload }, ctx);
 	emit("session_start", { reason: "startup" });
 	return {
@@ -207,11 +210,45 @@ test("watcher roles use a fixed vocabulary from the invoking command", () => {
 	assert.equal(h.name(), "watch-prs");
 });
 
-test("stays inactive outside Orca panes and in sessions without a UI", () => {
-	const outside = harness({ env: {} });
-	assert.equal(outside.handlers.size, 0);
-	const headless = harness({ hasUI: false });
-	headless.bash("bd update agents-go1 --claim");
-	headless.input("/watch-prs");
-	assert.deepEqual(headless.entries, []);
+test("Herdr follows successive claims, keeps watcher roles and respects manual names after reload and resume", () => {
+	const h = harness({ env: HERDR });
+	h.input("ordinary prompt");
+	h.bash(`${SELECT} start repo:task-one`, true);
+	assert.deepEqual(h.entries, []);
+	h.bash(`${SELECT} start repo:task-one`);
+	assert.equal(h.name(), "task-one");
+	h.bash("bd update task-two --claim");
+	assert.equal(h.name(), "task-two");
+	h.input("/watch-prs until noon");
+	assert.equal(h.name(), "task-two · watch-prs");
+	h.userName("my review");
+	const reloaded = harness({ env: HERDR, entries: h.entries });
+	reloaded.bash("bd update task-three --claim");
+	assert.equal(reloaded.name(), "my review");
+	reloaded.switchEntries([]);
+	reloaded.input("/watch-release");
+	assert.equal(reloaded.name(), "watch-release");
+	reloaded.switchEntries(h.entries);
+	reloaded.input("/watch-release");
+	assert.equal(reloaded.name(), "my review");
+});
+
+test("standalone terminals and incomplete or inherited Herdr markers do not enable naming", () => {
+	for (const env of [
+		{}, { TERM_PROGRAM: "ghostty" }, { ...HERDR, HC_TERMINAL_ID: "" }, { ...HERDR, HC_TERMINAL_ID: "not a terminal" },
+		{ ...HERDR, HC_TERMINAL_SOCKET: "" }, { ...HERDR, HC_TERMINAL_SOCKET: "relative.sock" },
+		{ ...HERDR, TERM_PROGRAM: "other" }, { ...HERDR, KITTY_WINDOW_ID: "1" }, { ...HERDR, TMUX: "nested" }, { ...HERDR, STY: "nested" },
+	]) assert.equal(harness({ env }).handlers.size, 0);
+});
+
+test("Herdr requires a TUI; Orca still supports RPC and neither names headless agents", () => {
+	for (const mode of ["rpc", "print", "json"] as const) {
+		for (const env of [HERDR, { ORCA_PANE_KEY: "tab:leaf" }]) {
+			const h = harness({ env, mode });
+			h.bash("bd update task-one --claim");
+			h.input("/watch-prs");
+			if (mode === "rpc" && "ORCA_PANE_KEY" in env) assert.equal(h.name(), "task-one · watch-prs");
+			else assert.deepEqual(h.entries, []);
+		}
+	}
 });
