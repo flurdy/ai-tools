@@ -4,9 +4,9 @@ Names an unnamed Pi session after its claimed task or watcher role, for example
 `task-one` or `task-two · watch-release`. Both hosts use the same configuration.
 
 The extension uses Pi's `setSessionName()`, not a tab rename or a second title writer.
-Orca keeps its managed spinner. In Herdr, the existing [Kitty tab title](../kitty-tab-title/)
-extension can include the session name in the terminal title. Pi reports the name with
-working and done status (OSC 7501); a blocking dialog reports its own title instead.
+Orca keeps its managed spinner. In Herdr, the [Kitty tab title](../kitty-tab-title/)
+extension stays inactive. Pi reports the name with working and done status (OSC 7501);
+a blocking dialog reports its own title instead.
 A GUI can prefer a manual tab label over the live title.
 
 ## Signals

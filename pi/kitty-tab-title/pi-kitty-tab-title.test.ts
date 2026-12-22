@@ -32,8 +32,8 @@ function withEnvironment(values: Record<string, string | undefined>, run: () => 
 	}
 }
 
-function registerOutsideOrca(pi: Parameters<typeof registerPiKittyTabTitle>[0], writeTitle: (title: string) => void): void {
-	withEnvironment({ ORCA_PANE_KEY: undefined, PI_KITTY_TITLE_ALLOW_ORCA: undefined }, () => {
+function registerInKitty(pi: Parameters<typeof registerPiKittyTabTitle>[0], writeTitle: (title: string) => void): void {
+	withEnvironment({ HC_TERMINAL_ID: undefined, ORCA_PANE_KEY: undefined, PI_KITTY_TITLE_ALLOW_ORCA: undefined }, () => {
 		registerPiKittyTabTitle(pi, writeTitle);
 	});
 }
@@ -108,7 +108,7 @@ test("structured question state overrides lifecycle and survives session rename"
 			},
 			getSessionName: () => sessionName,
 		};
-		registerOutsideOrca(pi as any, (title) => titles.push(title));
+		registerInKitty(pi as any, (title) => titles.push(title));
 		const ctx = context(root);
 
 		handlers.get("tool_execution_start")?.(
@@ -163,7 +163,7 @@ test("session_info_changed refreshes immediately and clearing restores fallback 
 			events: { on: () => () => undefined },
 			getSessionName: () => sessionName,
 		};
-		registerOutsideOrca(pi as any, (title) => titles.push(title));
+		registerInKitty(pi as any, (title) => titles.push(title));
 		const ctx = context(root);
 		handlers.get("session_start")?.({ type: "session_start" }, ctx);
 		handlers.get("agent_end")?.({ type: "agent_end" }, ctx);
@@ -180,8 +180,15 @@ test("session_info_changed refreshes immediately and clearing restores fallback 
 	}
 });
 
+test("Herdr terminals register no Kitty title hooks", () => {
+	withEnvironment({ HC_TERMINAL_ID: "t1b", ORCA_PANE_KEY: undefined }, () => {
+		const on = () => assert.fail("unexpected title hook");
+		registerPiKittyTabTitle({ on, events: { on } } as any, () => assert.fail("unexpected title write"));
+	});
+});
+
 test("Orca-managed panes silently disable this competing title writer", () => {
-	withEnvironment({ ORCA_PANE_KEY: "pane-1", PI_KITTY_TITLE_ALLOW_ORCA: undefined }, () => {
+	withEnvironment({ HC_TERMINAL_ID: undefined, ORCA_PANE_KEY: "pane-1", PI_KITTY_TITLE_ALLOW_ORCA: undefined }, () => {
 		const handlers = new Map<string, (event: any, ctx: any) => void>();
 		const titles: string[] = [];
 		registerPiKittyTabTitle(
@@ -194,7 +201,7 @@ test("Orca-managed panes silently disable this competing title writer", () => {
 });
 
 test("Orca override enables this writer only after explicit conflict resolution", () => {
-	withEnvironment({ ORCA_PANE_KEY: "pane-1", PI_KITTY_TITLE_ALLOW_ORCA: "1" }, () => {
+	withEnvironment({ HC_TERMINAL_ID: undefined, ORCA_PANE_KEY: "pane-1", PI_KITTY_TITLE_ALLOW_ORCA: "1" }, () => {
 		const handlers = new Map<string, (event: any, ctx: any) => void>();
 		const titles: string[] = [];
 		registerPiKittyTabTitle(

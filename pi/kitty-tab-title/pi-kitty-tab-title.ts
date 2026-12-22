@@ -280,6 +280,10 @@ export function registerPiKittyTabTitle(
 	pi: ExtensionAPI,
 	writeTitle: (title: string) => void = setKittyTabTitle,
 ): void {
+	if (process.env.HC_TERMINAL_ID) {
+		log("disabled=Herdr terminal");
+		return;
+	}
 	if (process.env.ORCA_PANE_KEY && process.env.PI_KITTY_TITLE_ALLOW_ORCA !== "1") {
 		log("disabled=Orca manages this pane title");
 		return;

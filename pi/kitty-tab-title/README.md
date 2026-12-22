@@ -64,6 +64,12 @@ names use the unnamed fallback. The fixed scalar ranges keep Pi and Claude outpu
 when their runtimes ship different Unicode category tables, and terminal controls never reach the
 title escape sequence.
 
+## Herdr terminals
+
+When `HC_TERMINAL_ID` is set, this extension registers no title hooks. Kitty remote-control
+commands can otherwise appear as JSON in the prompt. Pi's [task session names](../task-session-name/)
+and status reports work independently.
+
 ## Orca-managed panes
 
 `orca-titlebar-spinner.ts` also calls `ctx.ui.setTitle()` while `ORCA_PANE_KEY` is set and would
