@@ -50,6 +50,10 @@ the tools here:
 - [flurdy/pi-statusline](https://github.com/flurdy/pi-statusline) — the independently installed
   Pi footer, with its pre-extraction history here. The [quota helpers](pi/quota/) reuse its
   account fetchers from a sibling checkout; the [Claude statusline](claude/statusline/) stays here.
+- [flurdy/herdr-mods](https://github.com/flurdy/herdr-mods) — a separate Herdr App layout with
+  project bookmarks, an agent inbox, and Git, Beads and Usage panels. Its optional workspace
+  arrows and Usage panel use this repo’s [workspace helper](shared/project-workspace/) and
+  [quota helpers](pi/quota/).
 
 The Kitty tab title write-up is at <https://flurdy.com/docs/kitty-ai-tabs/>.
 
