@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import runpy
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -76,43 +79,98 @@ def table(
     print()
 
 
+class Spend:
+    """One offline pi-spend policy snapshot and timestamp for the whole report."""
+
+    def __init__(self) -> None:
+        self.now = datetime.now(timezone.utc)  # noqa: UP017 - support Python 3.10
+        self.policy = None
+        helper = Path.home() / ".agents/skills/pi-spend/scripts/pi_spend.py"
+        if not helper.is_file():
+            return
+        try:
+            api = runpy.run_path(str(helper))
+            self.policy = api["load_billing_policy"](api["DEFAULT_BILLING_POLICY"])
+        except (ImportError, KeyError, OSError, SyntaxError):
+            return
+
+    def cell(self, model: object, metered: object = None) -> str:
+        if not isinstance(model, str) or not re.fullmatch(
+            r"[\w.-]+/[^\s*?\[\]{}]+", model
+        ):
+            return "—"
+        if model.endswith(
+            (":off", ":minimal", ":low", ":medium", ":high", ":xhigh", ":max")
+        ):
+            return "—"
+        provider, _, name = model.partition("/")
+        if self.policy is None:
+            return "unavailable"
+        if self.policy.status == "invalid":
+            return "! invalid"
+        billing, _ = self.policy.classify(provider, name, self.now)
+        if billing == "unknown":
+            return "! missing"
+        if isinstance(metered, bool) and metered != (billing == "metered"):
+            return "! mismatch"
+        return billing
+
+    def legend(self) -> None:
+        if self.policy is None:
+            print("Spend: pi-spend helper unavailable; billing coverage not checked.")
+            return
+        if self.policy.status != "complete":
+            print(f"Spend: pi-spend billing policy is {self.policy.status}.")
+        if self.policy.status in ("complete", "partial"):
+            print(
+                "Spend: ! missing = no current coverage; ! mismatch = billing disagrees with route."
+            )
+
+
 def policy_cells(
-    policies: object, model: object, *, default_metered: bool | None
-) -> tuple[object, str]:
+    policies: object, model: object, spend: Spend, *, default_metered: bool | None
+) -> tuple[object, str, str]:
     policy = policies.get(model) if isinstance(policies, dict) else None
     if not isinstance(policy, dict):
         policy = {}
     metered = policy.get("metered")
     classification = policy.get("metered", default_metered)
+    coverage = spend.cell(model, classification)
     if classification is False:
-        return metered, "—"
+        return metered, "—", coverage
     consent = policy.get("consent", "unset")
     if "consent" in policy and consent not in ("allow", "ask"):
         consent = "invalid"
     if classification is True and consent != "allow":
         consent = f"! {consent}"
-    return metered, consent
+    return metered, consent, coverage
 
 
-def pi_and_launcher(settings: dict | None, launcher: dict | None) -> None:
+def pi_and_launcher(settings: dict | None, launcher: dict | None, spend: Spend) -> None:
     rows = []
     if settings is not None:
         provider = settings.get("defaultProvider")
         model = settings.get("defaultModel")
         default = f"{provider}/{model}" if provider and model else model
-        rows.append(["pi", default, settings.get("defaultThinkingLevel")])
-    if launcher is not None:
         rows.append(
-            ["pl", launcher.get("defaultModel"), launcher.get("defaultThinking")]
+            ["pi", default, settings.get("defaultThinkingLevel"), spend.cell(default)]
         )
-    table("Defaults", ["Launcher", "Model", "Thinking"], rows)
+    if launcher is not None:
+        default = launcher.get("defaultModel")
+        rows.append(
+            ["pl", default, launcher.get("defaultThinking"), spend.cell(default)]
+        )
+    table("Defaults", ["Launcher", "Model", "Thinking", "Spend"], rows)
 
     scoped = settings.get("enabledModels") if settings else None
-    rows = [[index, model] for index, model in enumerate(scoped or [], start=1)]
-    table("Pi scoped models (enabledModels)", ["#", "Model"], rows)
+    rows = [
+        [index, model, spend.cell(model)]
+        for index, model in enumerate(scoped or [], start=1)
+    ]
+    table("Pi scoped models (enabledModels)", ["#", "Model", "Spend"], rows)
 
 
-def router(config: dict | None) -> None:
+def router(config: dict | None, spend: Spend) -> None:
     if config is None:
         return
     policies = config.get("modelPolicies")
@@ -130,20 +188,29 @@ def router(config: dict | None) -> None:
                     candidate.get("thinking") or tier.get("thinking"),
                     candidate.get("enabled", True),
                     *policy_cells(
-                        policies, model, default_metered=candidate.get("metered")
+                        policies, model, spend, default_metered=candidate.get("metered")
                     ),
                 ]
             )
     state = "enabled" if config.get("enabled", True) else "DISABLED"
     table(
         f"Model router tiers ({state})",
-        ["Tier", "Model", "Weight", "Thinking", "Enabled", "Metered", "Consent"],
+        [
+            "Tier",
+            "Model",
+            "Weight",
+            "Thinking",
+            "Enabled",
+            "Metered",
+            "Consent",
+            "Spend",
+        ],
         rows,
         group_by_first=True,
     )
 
 
-def second_opinion(config: dict | None) -> None:
+def second_opinion(config: dict | None, spend: Spend) -> None:
     if config is None:
         return
     policies = config.get("modelPolicies")
@@ -170,11 +237,12 @@ def second_opinion(config: dict | None) -> None:
             model = route.get("model")
             kind = route.get("kind")
             if kind == "local":
-                metered, consent = None, "—"
+                metered, consent, coverage = None, "—", "—"
             else:
-                metered, consent = policy_cells(
+                metered, consent, coverage = policy_cells(
                     policies,
                     model,
+                    spend,
                     default_metered=True if kind == "openrouter" else None,
                 )
             rows.append(
@@ -188,6 +256,7 @@ def second_opinion(config: dict | None) -> None:
                     route.get("enabled", True),
                     metered,
                     consent,
+                    coverage,
                 ]
             )
     table(
@@ -202,6 +271,7 @@ def second_opinion(config: dict | None) -> None:
             "Enabled",
             "Metered",
             "Consent",
+            "Spend",
         ],
         rows,
         group_by_first=True,
@@ -216,16 +286,21 @@ def main() -> int:
     argparse.ArgumentParser(prog="pi-models", description=__doc__).parse_args()
     pi = agent_dir()
     home = Path.home()
+    spend = Spend()
     pi_and_launcher(
         load(pi / "settings.json"),
         load(home / ".pi/agent/pl-launcher.json", optional=True),
+        spend,
     )
     tiers = load(pi / "model-tier-router.json", optional=True)
     panels = load(home / ".agents/second-opinion/config.json", optional=True)
-    router(tiers)
-    second_opinion(panels)
+    router(tiers, spend)
+    second_opinion(panels, spend)
     if tiers or panels:
-        print("! = metered without explicit allow (including OpenRouter by default).")
+        print(
+            "Consent: ! = metered without explicit allow (including OpenRouter by default)."
+        )
+    spend.legend()
     return 0
 
 

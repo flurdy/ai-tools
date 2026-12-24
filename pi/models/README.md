@@ -14,9 +14,24 @@ uses the same command and consumes a model turn.
 | `~/.pi/agent/pl-launcher.json` | Fresh `pl` default and thinking level |
 | `~/.pi/agent/model-tier-router.json` | Tier candidates by rank, weights and thinking overrides |
 | `~/.agents/second-opinion/config.json` | Profiles, quorum, routes and subscription lists |
+| `~/.pi/agent/pi-spend-billing-policy.json` | Current billing coverage for exact model IDs |
 
 `PI_CODING_AGENT_DIR` overrides the directory for settings and the router only. Missing Pi settings
-are noted; absent optional files are skipped. Invalid JSON stops the report.
+are noted; absent optional model configs are skipped. Invalid model config JSON stops the report.
+
+### Spend coverage
+
+`Spend` uses the installed `~/.agents/skills/pi-spend/scripts/pi_spend.py` policy reader and
+classifier at one UTC instant. It reads no sessions and measures no costs. Without the skill,
+the model report still runs and marks coverage `unavailable`.
+
+- `metered` or `subscription`: the exact provider/model has a current billing interval.
+- `! missing`: no valid interval covers now. A partial policy still classifies valid entries.
+- `! mismatch`: billing conflicts with the router classification or OpenRouter metering.
+- `! invalid`: pi-spend cannot validate the policy file.
+- `—`: not checked (local CLI panel routes, patterns or unresolved model expressions).
+
+### Consent
 
 Router tiers and second-opinion routes show the exact model's `modelPolicies` entry in
 that table's own file. `Metered` shows `yes`, `no` or `-` (absent). `Consent` shows `allow`,

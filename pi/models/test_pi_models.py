@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("pi-models.py")
+SPEND = Path(".agents/skills/pi-spend/scripts/pi_spend.py")
+POLICY = ".pi/agent/pi-spend-billing-policy.json"
 
 
 class ModelConfigTest(unittest.TestCase):
@@ -148,7 +150,7 @@ class ModelConfigTest(unittest.TestCase):
         self.assertEqual(result.stdout.count("| Metered | Consent"), 2)
         self.assertIn("! = metered without explicit allow", result.stdout)
         rows = [
-            [cell.strip() for cell in line.split("|")[-3:-1]]
+            [cell.strip() for cell in line.split("|")[-4:-2]]
             for line in result.stdout.splitlines()
             if line.startswith("|") and "p/" in line
         ]
@@ -168,6 +170,116 @@ class ModelConfigTest(unittest.TestCase):
                 ["-", "—"],
             ],
         )
+
+    def test_missing_spend_helper_does_not_hide_models_or_guess_billing(self):
+        self.write(
+            ".pi/agent/settings.json",
+            {"enabledModels": ["p/m", "p/*", "m", "p/m:high"]},
+        )
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("pi-spend helper unavailable", result.stdout)
+        self.assertEqual(
+            self.spend_cells(result.stdout), ["—", "unavailable", "—", "—", "—"]
+        )
+
+    @staticmethod
+    def spend_cells(output):
+        cells = []
+        for section in output.split("## "):
+            lines = [line for line in section.splitlines() if line.startswith("| ")]
+            if lines and lines[0].split("|")[-2].strip() == "Spend":
+                cells.extend(line.split("|")[-2].strip() for line in lines[1:])
+        return cells
+
+    @unittest.skipUnless((Path.home() / SPEND).is_file(), "requires installed pi-spend")
+    def test_spend_uses_current_exact_policy_and_skips_local_routes(self):
+        helper = self.home / SPEND
+        helper.parent.mkdir(parents=True)
+        helper.symlink_to(Path.home() / SPEND)
+        self.write(
+            ".pi/agent/settings.json",
+            {
+                "defaultProvider": "p",
+                "defaultModel": "m",
+                "enabledModels": ["p/m", "p/m:high"],
+            },
+        )
+        self.write(".pi/agent/pl-launcher.json", {"defaultModel": "p/m-old"})
+        self.write(
+            ".pi/agent/model-tier-router.json",
+            {
+                "tiers": {
+                    "fast": {
+                        "candidates": [
+                            {"model": "p/m", "metered": False},
+                            {"model": "p/m", "metered": True},
+                            {"model": "other/m"},
+                        ]
+                    }
+                }
+            },
+        )
+        self.write(
+            ".agents/second-opinion/config.json",
+            {
+                "profiles": {
+                    "panel": {
+                        "routes": [
+                            {"kind": "openrouter", "model": "openrouter/p/m"},
+                            {"kind": "openrouter", "model": "openrouter/p/wrong"},
+                            {"kind": "local", "model": "p/m"},
+                        ]
+                    }
+                }
+            },
+        )
+        past, future = "2000-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
+        paid = {"effectiveFrom": past, "effectiveUntil": None, "billing": "metered"}
+        sub = {**paid, "billing": "subscription"}
+        self.write(
+            POLICY,
+            {
+                "schemaVersion": 1,
+                "models": {
+                    "p/m": [
+                        {**sub, "effectiveUntil": future},
+                        {**paid, "effectiveFrom": future},
+                    ],
+                    "p/m-old": [{**paid, "effectiveUntil": "2001-01-01T00:00:00Z"}],
+                    "openrouter/p/m": [paid],
+                    "openrouter/p/wrong": [sub],
+                    "invalid/overlap": [paid, paid],
+                },
+            },
+        )
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("partial", result.stdout)
+        self.assertEqual(
+            self.spend_cells(result.stdout),
+            [
+                "subscription",
+                "! missing",
+                "subscription",
+                "—",
+                "subscription",
+                "! mismatch",
+                "! missing",
+                "metered",
+                "! mismatch",
+                "—",
+            ],
+        )
+        self.write(POLICY, {"schemaVersion": 0})
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(self.spend_cells(result.stdout)), {"! invalid", "—"})
+        (self.home / POLICY).unlink()
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("billing policy is missing", result.stdout)
+        self.assertEqual(set(self.spend_cells(result.stdout)), {"! missing", "—"})
 
     def test_separators_only_between_groups(self):
         models = [{"model": "a"}, {"model": "b"}]
