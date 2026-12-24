@@ -23,7 +23,7 @@ This repository is the maintained source for the components documented here. Som
 | [Pi completion notifications](pi/notify/) | Pi | Terminal notifications after a run fully settles; defers to Orca's host integration. |
 | [Pi task session names](pi/task-session-name/) | Pi | Names unnamed Herdr and Orca sessions after the claimed task or watcher role; never overrides your own name. |
 | [Pi prompt shortcuts](pi/prompt-shortcuts/) | Pi | Manual Continue, Checkpoint, Unblock and Why prompts with idle/draft guards; never approval. |
-| [Pi skill spotlight](pi/skill-spotlight/) | Pi | Opt-in startup tip featuring one loaded skill, outside model context. |
+| [Pi skill spotlight](pi/skill-spotlight/) | Pi | Opt-in startup tip featuring two loaded skills or prompts, outside model context. |
 | [Pi model report](pi/models/) | Pi / shell | `make models` or `pi-models` lists local defaults, scoped models and optional router and second-opinion tables offline. |
 | [Quota helpers](pi/quota/) | Pi / shell | `codex-quota`, `claude-quota` and `openrouter-quota` print the Codex weekly quota and credits, Claude Code's session and weekly usage, and OpenRouter credits as JSON for the `/quota` prompt or a direct check without a model turn. They need a `pi-statusline` checkout beside this one. |
 | [Claude launcher](claude/launcher/) | Claude Code | Fish `cl` launcher that picks main checkout, worktree, handoff, or new worktree before starting Claude. |

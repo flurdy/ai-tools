@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import { stripVTControlCharacters } from "node:util";
 
 const WIDGET = "flurdy-skill-spotlight";
-type SkillTip = { command: string; description: string };
+const MAX_TIPS = 2;
+const NAME_PATTERNS = {
+	skill: /^skill:([a-z0-9]+(?:-[a-z0-9]+)*)$/,
+	prompt: /^([A-Za-z0-9][A-Za-z0-9._-]*)$/,
+};
+type Tip = { type: "Skill" | "Prompt"; command: string; description: string };
 
 export function cleanDescription(description: string): string {
 	const plain = stripVTControlCharacters(description.replace(/(?:\x1b\]|\x9d)[\s\S]*?(?:\x07|\x1b\\|\x9c|$)/g, ""))
@@ -14,21 +19,25 @@ export function cleanDescription(description: string): string {
 	return points.length > 140 ? `${points.slice(0, 139).join("")}…` : plain;
 }
 
-export function chooseSkill(commands: readonly unknown[], random = Math.random): SkillTip | undefined {
-	const skills = new Map<string, SkillTip>();
+export function chooseTips(commands: readonly unknown[], random = Math.random): Tip[] {
+	const eligible = new Map<string, Tip>();
 	for (const candidate of commands) {
 		if (!candidate || typeof candidate !== "object") continue;
 		const { source, name, description } = candidate as Record<string, unknown>;
-		if (source !== "skill" || typeof name !== "string" || typeof description !== "string") continue;
-		const match = /^skill:([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(name);
-		if (!match || match[1].length > 64 || description.length > 4096 || skills.has(name)) continue;
+		if ((source !== "skill" && source !== "prompt") || typeof name !== "string" || typeof description !== "string") continue;
+		const match = NAME_PATTERNS[source].exec(name);
+		if (!match || match[1].length > 64 || description.length > 4096 || eligible.has(name)) continue;
 		const cleaned = cleanDescription(description);
-		if (cleaned) skills.set(name, { command: `/${name}`, description: cleaned });
+		if (cleaned) eligible.set(name, { type: source === "skill" ? "Skill" : "Prompt", command: `/${match[1]}`, description: cleaned });
 	}
-	if (skills.size === 0) return;
-	const choice = random();
-	if (!Number.isFinite(choice) || choice < 0 || choice >= 1) return;
-	return [...skills.values()][Math.floor(choice * skills.size)];
+	const pool = [...eligible.values()];
+	const tips: Tip[] = [];
+	while (tips.length < MAX_TIPS && pool.length > 0) {
+		const choice = random();
+		if (!Number.isFinite(choice) || choice < 0 || choice >= 1) return [];
+		tips.push(...pool.splice(Math.floor(choice * pool.length), 1));
+	}
+	return tips;
 }
 
 export default function registerSkillSpotlight(
@@ -47,9 +56,10 @@ export default function registerSkillSpotlight(
 			if (ctx.sessionManager.getHeader()?.parentSession) return;
 			if (ctx.sessionManager.getEntries().some((entry) => entry.type === "compaction"
 				|| (entry.type === "message" && (entry.message.role === "user" || entry.message.role === "assistant")))) return;
-			const tip = chooseSkill(pi.getCommands(), runtime.random);
-			if (!tip) return;
-			ctx.ui.setWidget(WIDGET, [`Skill spotlight · ${tip.command.replace("/skill:", "/")}`, tip.description], { placement: "aboveEditor" });
+			const tips = chooseTips(pi.getCommands(), runtime.random);
+			if (tips.length === 0) return;
+			const lines = tips.map((tip) => `${tip.type} · ${tip.command} — ${tip.description}`);
+			ctx.ui.setWidget(WIDGET, ["Startup spotlight", ...lines], { placement: "aboveEditor" });
 			shown = true;
 			visible = true;
 		} catch {

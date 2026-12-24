@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import registerSpotlight, { chooseSkill, cleanDescription } from "./pi-skill-spotlight.ts";
+import registerSpotlight, { chooseTips, cleanDescription } from "./pi-skill-spotlight.ts";
 
 const skill = (name = "review", description = "Review a change before shipping it.") => ({
 	name: `skill:${name}`, source: "skill", description,
 });
+const prompt = (name = "ask-flash", description = "Ask for a quick second opinion.") => ({ name, source: "prompt", description });
+
+function sequence(...values: number[]) {
+	return () => {
+		const value = values.shift();
+		assert.notEqual(value, undefined, "unexpected extra random draw");
+		return value as number;
+	};
+}
 
 function harness(options: { enabled?: string; tty?: boolean; exists?: boolean; fail?: boolean } = {}) {
 	const handlers = new Map<string, (event: any, ctx: ExtensionContext) => unknown>();
@@ -31,17 +40,49 @@ function harness(options: { enabled?: string; tty?: boolean; exists?: boolean; f
 	};
 }
 
-test("picks only loaded valid skill commands without a second catalog", () => {
+test("keeps only valid loaded skills and prompts, once each", () => {
 	const commands = [
 		{ ...skill("prompt"), source: "prompt" }, { ...skill("extension"), source: "extension" },
+		{ ...prompt("extension"), source: "extension" }, { ...prompt(), description: undefined },
+		prompt(""), prompt("has space"), prompt("-leading"), prompt("esc\x1b[31m"), prompt("a".repeat(65)), prompt("empty", " "),
 		{ ...skill("wrong-prefix"), name: "review" }, skill("Bad-Name"), skill("a--b"),
 		skill("-leading"), skill("trailing-"), skill("a".repeat(65)), skill("empty", " \n\t"),
-		skill("controls", "\x1b[31m\x07\u202e"), null, {}, skill("review"), skill("review", "duplicate"), skill("test"),
+		skill("controls", "\x1b[31m\x07\u202e"), null, {}, skill(), skill("review", "duplicate"), prompt("My_prompt.v2"), prompt("My_prompt.v2", "duplicate"),
 	];
-	assert.deepEqual(chooseSkill(commands, () => 0), { command: "/skill:review", description: "Review a change before shipping it." });
-	assert.equal(chooseSkill(commands, () => 0.99)?.command, "/skill:test");
-	assert.equal(chooseSkill([], () => 0), undefined);
-	assert.equal(chooseSkill([skill()], () => Number.NaN), undefined);
+	assert.deepEqual(chooseTips(commands, () => 0), [
+		{ type: "Skill", command: "/review", description: "Review a change before shipping it." },
+		{ type: "Prompt", command: "/My_prompt.v2", description: "Ask for a quick second opinion." },
+	]);
+	assert.deepEqual(chooseTips(commands, () => 0.99).map((tip) => tip.command), ["/My_prompt.v2", "/review"]);
+});
+
+test("draws two distinct entries from one pool regardless of type", () => {
+	const commands = [prompt("p1"), prompt("p2"), skill("s1"), skill("s2")];
+	const draw = (first: number, second: number) => chooseTips(commands, sequence(first, second)).map((tip) => `${tip.type} ${tip.command}`);
+	assert.deepEqual(draw(0.5, 0.67), ["Skill /s1", "Skill /s2"]);
+	assert.deepEqual(draw(0, 0), ["Prompt /p1", "Prompt /p2"]);
+	assert.deepEqual(draw(0.75, 0), ["Skill /s2", "Prompt /p1"]);
+
+	const pairs = new Set<string>();
+	for (let first = 0; first < 4; first++) {
+		for (let second = 0; second < 3; second++) pairs.add(draw((first + 0.5) / 4, (second + 0.5) / 3).join());
+	}
+	assert.equal(pairs.size, 12, "equal-sized random intervals must cover every ordered pair exactly once");
+});
+
+test("a skill and a prompt sharing a name remain separate typed entries", () => {
+	assert.deepEqual(chooseTips([prompt("review"), skill("review")], () => 0).map((tip) => `${tip.type} ${tip.command}`),
+		["Prompt /review", "Skill /review"]);
+});
+
+test("one eligible entry appears once; none or an invalid draw yields nothing", () => {
+	assert.deepEqual(chooseTips([skill()], sequence(0.99)).map((tip) => tip.command), ["/review"]);
+	assert.deepEqual(chooseTips([prompt()], sequence(0.99)).map((tip) => tip.command), ["/ask-flash"]);
+	assert.deepEqual(chooseTips([], sequence()), []);
+	for (const invalid of [Number.NaN, -0.1, 1]) {
+		assert.deepEqual(chooseTips([skill(), prompt()], sequence(invalid)), []);
+		assert.deepEqual(chooseTips([skill(), prompt()], sequence(0, invalid)), []);
+	}
 });
 
 test("descriptions are plain bounded terminal text with intact Unicode", () => {
@@ -52,16 +93,17 @@ test("descriptions are plain bounded terminal text with intact Unicode", () => {
 	assert.ok(!text.includes("\ufffd"));
 });
 
-test("opt-in creates one small above-editor widget and never queries skills when disabled", () => {
+test("opt-in creates one small above-editor widget and never queries commands when disabled", () => {
 	for (const enabled of [undefined, "", "0", "false", "yes", " 1", "invalid"]) {
 		const h = harness({ enabled }); h.emit("session_start");
 		assert.deepEqual(h.widgets, []); assert.equal(h.queries(), 0);
 	}
-	const h = harness(); h.emit("session_start"); h.emit("session_start");
+	const h = harness(); h.commands([prompt("ask-flash", "\x1b[31mAsk\x1b[0m\nquickly."), skill()]);
+	h.emit("session_start"); h.emit("session_start");
 	assert.equal(h.widgets.length, 1);
 	assert.deepEqual(h.widgets[0], {
 		key: "flurdy-skill-spotlight",
-		content: ["Skill spotlight · /review", "Review a change before shipping it."],
+		content: ["Startup spotlight", "Prompt · /ask-flash — Ask quickly.", "Skill · /review — Review a change before shipping it."],
 		options: { placement: "aboveEditor" },
 	});
 	assert.equal(h.queries(), 1);

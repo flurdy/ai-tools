@@ -11,7 +11,7 @@ help:
 	@echo "make models        Show configured Pi models, defaults and optional routing tables"
 	@echo "make check-models  Test the offline model report (Python 3.10+)"
 	@echo "make check         Test artifact-hygiene gates, resource ownership, Pi UI extensions and goal fixture"
-	@echo "make check-skill-spotlight  Test the opt-in startup skill tip (Node >=22.19)"
+	@echo "make check-skill-spotlight  Test the opt-in startup skill and prompt tips (Node >=22.19)"
 	@echo "make check-notify  Test Pi notifications and managed installation (Node >=22.19)"
 	@echo "make check-task-session-name  Test Herdr and Orca task session naming (Node >=22.19)"
 	@echo "make check-prompt-shortcuts  Test manual Pi quick prompts (Node >=22.19)"
