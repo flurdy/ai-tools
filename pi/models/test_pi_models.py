@@ -119,6 +119,8 @@ class ModelConfigTest(unittest.TestCase):
                             {"model": "p/four"},
                             {"model": "p/five"},
                             {"model": "p/six", "metered": True},
+                            {"model": "p/seven", "metered": False},
+                            {"model": "p/unknown"},
                         ]
                     }
                 },
@@ -135,7 +137,7 @@ class ModelConfigTest(unittest.TestCase):
                         "routes": [
                             {"kind": "openrouter", "model": "openrouter/p/m"},
                             {"kind": "openrouter", "model": "openrouter/p/m-new"},
-                            {"kind": "local", "model": "p/one"},
+                            {"kind": "local", "agent": "codex", "model": "p/one"},
                         ]
                     }
                 },
@@ -155,13 +157,15 @@ class ModelConfigTest(unittest.TestCase):
             [
                 ["yes", "allow"],
                 ["yes", "! ask"],
-                ["no", "unset"],
+                ["no", "—"],
                 ["yes", "! unset"],
                 ["yes", "! invalid"],
                 ["-", "! unset"],
+                ["-", "—"],
+                ["-", "unset"],
                 ["yes", "allow"],
                 ["-", "! unset"],
-                ["-", "unset"],
+                ["-", "—"],
             ],
         )
 

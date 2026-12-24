@@ -77,16 +77,19 @@ def table(
 
 
 def policy_cells(
-    policies: object, model: object, *, default_metered: bool
+    policies: object, model: object, *, default_metered: bool | None
 ) -> tuple[object, str]:
     policy = policies.get(model) if isinstance(policies, dict) else None
     if not isinstance(policy, dict):
         policy = {}
     metered = policy.get("metered")
+    classification = policy.get("metered", default_metered)
+    if classification is False:
+        return metered, "—"
     consent = policy.get("consent", "unset")
     if "consent" in policy and consent not in ("allow", "ask"):
         consent = "invalid"
-    if policy.get("metered", default_metered) is True and consent != "allow":
+    if classification is True and consent != "allow":
         consent = f"! {consent}"
     return metered, consent
 
@@ -127,9 +130,7 @@ def router(config: dict | None) -> None:
                     candidate.get("thinking") or tier.get("thinking"),
                     candidate.get("enabled", True),
                     *policy_cells(
-                        policies,
-                        model,
-                        default_metered=candidate.get("metered") is True,
+                        policies, model, default_metered=candidate.get("metered")
                     ),
                 ]
             )
@@ -167,20 +168,26 @@ def second_opinion(config: dict | None) -> None:
     for name, profile in profiles.items():
         for route in profile.get("routes") or []:
             model = route.get("model")
+            kind = route.get("kind")
+            if kind == "local":
+                metered, consent = None, "—"
+            else:
+                metered, consent = policy_cells(
+                    policies,
+                    model,
+                    default_metered=True if kind == "openrouter" else None,
+                )
             rows.append(
                 [
                     name,
                     route.get("id"),
-                    route.get("kind"),
+                    kind,
                     route.get("agent") or route.get("vendor"),
                     model,
                     route.get("effort"),
                     route.get("enabled", True),
-                    *policy_cells(
-                        policies,
-                        model,
-                        default_metered=route.get("kind") == "openrouter",
-                    ),
+                    metered,
+                    consent,
                 ]
             )
     table(

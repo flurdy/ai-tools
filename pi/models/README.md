@@ -20,7 +20,9 @@ are noted; absent optional files are skipped. Invalid JSON stops the report.
 
 Router tiers and second-opinion routes show the exact model's `modelPolicies` entry in
 that table's own file. `Metered` shows `yes`, `no` or `-` (absent). `Consent` shows `allow`,
-`ask`, `unset` (absent) or `invalid` (unrecognised value).
+`ask`, `unset` (absent) or `invalid` (unrecognised value). It shows `—` when consent is
+not applicable: unmetered router candidates and local panel routes. Local routes do not
+use OpenRouter consent; the dash does not verify subscription coverage.
 
 `!` marks a metered row without explicit `allow`. When `Metered` is `-`, the marker also
 covers OpenRouter panel routes (metered by default) and router candidates with inline
