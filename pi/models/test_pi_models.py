@@ -99,6 +99,72 @@ class ModelConfigTest(unittest.TestCase):
         self.assertIn("a\\|b", out)
         self.assertIn("| codex | x, y   |", out)
 
+    def test_consent_is_file_specific_and_flags_metered_gaps(self):
+        self.write(
+            ".pi/agent/model-tier-router.json",
+            {
+                "modelPolicies": {
+                    "p/one": {"metered": True, "consent": "allow"},
+                    "p/two": {"metered": True, "consent": "ask"},
+                    "p/three": {"metered": False},
+                    "p/four": {"metered": True},
+                    "p/five": {"metered": True, "consent": "ALLOW"},
+                },
+                "tiers": {
+                    "fast": {
+                        "candidates": [
+                            {"model": "p/one"},
+                            {"model": "p/two"},
+                            {"model": "p/three"},
+                            {"model": "p/four"},
+                            {"model": "p/five"},
+                            {"model": "p/six", "metered": True},
+                        ]
+                    }
+                },
+            },
+        )
+        self.write(
+            ".agents/second-opinion/config.json",
+            {
+                "modelPolicies": {
+                    "openrouter/p/m": {"metered": True, "consent": "allow"}
+                },
+                "profiles": {
+                    "panel": {
+                        "routes": [
+                            {"kind": "openrouter", "model": "openrouter/p/m"},
+                            {"kind": "openrouter", "model": "openrouter/p/m-new"},
+                            {"kind": "local", "model": "p/one"},
+                        ]
+                    }
+                },
+            },
+        )
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("| Metered | Consent"), 2)
+        self.assertIn("! = metered without explicit allow", result.stdout)
+        rows = [
+            [cell.strip() for cell in line.split("|")[-3:-1]]
+            for line in result.stdout.splitlines()
+            if line.startswith("|") and "p/" in line
+        ]
+        self.assertEqual(
+            rows,
+            [
+                ["yes", "allow"],
+                ["yes", "! ask"],
+                ["no", "unset"],
+                ["yes", "! unset"],
+                ["yes", "! invalid"],
+                ["-", "! unset"],
+                ["yes", "allow"],
+                ["-", "! unset"],
+                ["-", "unset"],
+            ],
+        )
+
     def test_separators_only_between_groups(self):
         models = [{"model": "a"}, {"model": "b"}]
         self.write(

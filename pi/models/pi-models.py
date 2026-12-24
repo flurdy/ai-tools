@@ -76,9 +76,19 @@ def table(
     print()
 
 
-def metered(policies: object, model: object) -> object:
+def policy_cells(
+    policies: object, model: object, *, default_metered: bool
+) -> tuple[object, str]:
     policy = policies.get(model) if isinstance(policies, dict) else None
-    return policy.get("metered") if isinstance(policy, dict) else None
+    if not isinstance(policy, dict):
+        policy = {}
+    metered = policy.get("metered")
+    consent = policy.get("consent", "unset")
+    if "consent" in policy and consent not in ("allow", "ask"):
+        consent = "invalid"
+    if policy.get("metered", default_metered) is True and consent != "allow":
+        consent = f"! {consent}"
+    return metered, consent
 
 
 def pi_and_launcher(settings: dict | None, launcher: dict | None) -> None:
@@ -116,13 +126,17 @@ def router(config: dict | None) -> None:
                     candidate.get("weight"),
                     candidate.get("thinking") or tier.get("thinking"),
                     candidate.get("enabled", True),
-                    metered(policies, model),
+                    *policy_cells(
+                        policies,
+                        model,
+                        default_metered=candidate.get("metered") is True,
+                    ),
                 ]
             )
     state = "enabled" if config.get("enabled", True) else "DISABLED"
     table(
         f"Model router tiers ({state})",
-        ["Tier", "Model", "Weight", "Thinking", "Enabled", "Metered"],
+        ["Tier", "Model", "Weight", "Thinking", "Enabled", "Metered", "Consent"],
         rows,
         group_by_first=True,
     )
@@ -162,7 +176,11 @@ def second_opinion(config: dict | None) -> None:
                     model,
                     route.get("effort"),
                     route.get("enabled", True),
-                    metered(policies, model),
+                    *policy_cells(
+                        policies,
+                        model,
+                        default_metered=route.get("kind") == "openrouter",
+                    ),
                 ]
             )
     table(
@@ -176,6 +194,7 @@ def second_opinion(config: dict | None) -> None:
             "Effort",
             "Enabled",
             "Metered",
+            "Consent",
         ],
         rows,
         group_by_first=True,
@@ -194,8 +213,12 @@ def main() -> int:
         load(pi / "settings.json"),
         load(home / ".pi/agent/pl-launcher.json", optional=True),
     )
-    router(load(pi / "model-tier-router.json", optional=True))
-    second_opinion(load(home / ".agents/second-opinion/config.json", optional=True))
+    tiers = load(pi / "model-tier-router.json", optional=True)
+    panels = load(home / ".agents/second-opinion/config.json", optional=True)
+    router(tiers)
+    second_opinion(panels)
+    if tiers or panels:
+        print("! = metered without explicit allow (including OpenRouter by default).")
     return 0
 
 

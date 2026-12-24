@@ -18,6 +18,12 @@ uses the same command and consumes a model turn.
 `PI_CODING_AGENT_DIR` overrides the directory for settings and the router only. Missing Pi settings
 are noted; absent optional files are skipped. Invalid JSON stops the report.
 
-These are user settings, not a live session or availability check. Patterns and aliases stay
-unresolved. `Metered` shows only the file's explicit `modelPolicies` value (`-` if absent),
-not effective billing or permission to run a model.
+Router tiers and second-opinion routes show the exact model's `modelPolicies` entry in
+that table's own file. `Metered` shows `yes`, `no` or `-` (absent). `Consent` shows `allow`,
+`ask`, `unset` (absent) or `invalid` (unrecognised value).
+
+`!` marks a metered row without explicit `allow`. When `Metered` is `-`, the marker also
+covers OpenRouter panel routes (metered by default) and router candidates with inline
+`metered: true`. An unmarked row is not proof of permission or free usage. This report
+shows settings, not effective billing, availability or the active session. Patterns and
+aliases stay unresolved.
