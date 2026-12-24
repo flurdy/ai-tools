@@ -58,8 +58,11 @@ export default function registerSkillSpotlight(
 				|| (entry.type === "message" && (entry.message.role === "user" || entry.message.role === "assistant")))) return;
 			const tips = chooseTips(pi.getCommands(), runtime.random);
 			if (tips.length === 0) return;
-			const lines = tips.map((tip) => `${tip.type} · ${tip.command} — ${tip.description}`);
-			ctx.ui.setWidget(WIDGET, ["Startup spotlight", ...lines], { placement: "aboveEditor" });
+			const { theme } = ctx.ui;
+			const heading = theme.fg("mdHeading", "Startup spotlight");
+			const lines = tips.map(({ type, command, description }) =>
+				`${theme.fg("muted", type + " ·")} ${theme.fg("accent", command)} — ${description}`);
+			ctx.ui.setWidget(WIDGET, [heading, ...lines], { placement: "aboveEditor" });
 			shown = true;
 			visible = true;
 		} catch {

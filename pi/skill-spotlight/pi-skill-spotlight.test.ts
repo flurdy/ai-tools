@@ -32,7 +32,10 @@ function harness(options: { enabled?: string; tty?: boolean; exists?: boolean; f
 	const context = {
 		mode: "tui", hasUI: true,
 		sessionManager: { getSessionFile: () => "/fresh.jsonl", getEntries: () => [], getHeader: () => ({}) },
-		ui: { setWidget: (key: string, content: string[] | undefined, placement: unknown) => widgets.push({ key, content, options: placement }) },
+		ui: {
+			theme: { fg: (role: string, text: string) => `<${role}>${text}</${role}>` },
+			setWidget: (key: string, content: string[] | undefined, placement: unknown) => widgets.push({ key, content, options: placement }),
+		},
 	};
 	return {
 		widgets, context, queries: () => queries, commands: (value: unknown[]) => { commands = value; },
@@ -103,7 +106,11 @@ test("opt-in creates one small above-editor widget and never queries commands wh
 	assert.equal(h.widgets.length, 1);
 	assert.deepEqual(h.widgets[0], {
 		key: "flurdy-skill-spotlight",
-		content: ["Startup spotlight", "Prompt · /ask-flash — Ask quickly.", "Skill · /review — Review a change before shipping it."],
+		content: [
+			"<mdHeading>Startup spotlight</mdHeading>",
+			"<muted>Prompt ·</muted> <accent>/ask-flash</accent> — Ask quickly.",
+			"<muted>Skill ·</muted> <accent>/review</accent> — Review a change before shipping it.",
+		],
 		options: { placement: "aboveEditor" },
 	});
 	assert.equal(h.queries(), 1);
