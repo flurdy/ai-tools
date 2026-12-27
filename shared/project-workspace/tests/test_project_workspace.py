@@ -3364,6 +3364,20 @@ all-status: custom-status
         self.assertIn("Mgit: UNCONFIGURED", unconfigured.stdout)
         self.assertIn("mgit configuration is incomplete", partial.stderr)
 
+    def test_doctor_bounds_slow_beads_reads_without_retrying(self) -> None:
+        cli = runpy.run_path(str(CLI))
+        command = ["bd", "list", "--limit", "1", "--no-pager", "--readonly"]
+        with (
+            patch.dict(os.environ, self.environment),
+            patch("subprocess.run", side_effect=subprocess.TimeoutExpired(command, 60)) as probe,
+            self.assertRaisesRegex(cli["WorkspaceError"], "Beads health check timed out after 60 seconds"),
+        ):
+            cli["beads_doctor"](self.root)
+
+        probe.assert_called_once()
+        self.assertEqual(probe.call_args.args, (command,))
+        self.assertEqual(probe.call_args.kwargs["timeout"], 60)
+
     def test_doctor_distinguishes_missing_bd_from_an_unusable_store(self) -> None:
         missing_workspace = self.create_workspace("missing-bd")
         bin_without_bd = self.root / "bin-without-bd"

@@ -24,7 +24,8 @@ TEMPLATES = ROOT / "templates"
 MGIT_CONFIG = ".mgit.conf"
 MGIT_SCRIPT = Path("scripts") / "mgit"
 MGIT_SKILL_NAME = "setup-multirepo-git"
-BEADS_HEALTH_TIMEOUT_SECONDS = 5
+# Opening an embedded Dolt store can take tens of seconds under disk pressure.
+BEADS_HEALTH_TIMEOUT_SECONDS = 60
 STATUS_TIMEOUT_SECONDS = 5
 SYNC_TIMEOUT_SECONDS = 120
 # Allow the auditor's 600-second deadline plus cleanup, as in the Bash hook.

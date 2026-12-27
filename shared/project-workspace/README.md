@@ -329,9 +329,9 @@ Neither status nor Git sync automatically starts Beads synchronization.
 manifest, relative-link, Git-repository, orphan-path, and generated-README validator.
 It warns when `README.md`, `AGENTS.md`, or `Makefile` differs from the current rendered
 template without failing, because intentional local changes are supported. It also runs
-the non-mutating `bd list --limit 1 --no-pager --readonly` health probe with a five-second
-timeout. A missing `bd` executable, an unusable Beads store, and a probe timeout produce
-distinct failures.
+the non-mutating `bd list --limit 1 --no-pager --readonly` health probe once, allowing
+up to 60 seconds for slow embedded Dolt reads. A missing `bd` executable, an unusable
+Beads store, and a probe timeout produce distinct failures.
 
 ## Configure multi-repository Git (optional)
 
