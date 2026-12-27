@@ -20,7 +20,8 @@ self-update are not supported.
 
 The supported installation is a user-owned executable symlink to a checkout of this
 repository. The CLI resolves its templates relative to the symlink's real target, so the
-script and `templates/` directory must remain together in that checkout. Multiple local
+script and `templates/` directory must remain together in that checkout. Git sync also needs the
+shared validation scripts under `claude/artifact-hygiene-gate/` in the same checkout. Multiple local
 workspaces use this model with and without optional mgit configuration; that same-machine
 evidence supports the current installation contract, not cross-machine portability or a
 release-distribution commitment. Independent packaging, a version command, self-update,
@@ -263,8 +264,8 @@ all-status: ci-status deploy-status
 |---|---|---|
 | `make git-status` | Offline working trees and cached upstream refs, including actionable alternate worktrees | Workspace-wide diagnostic view |
 | `make sync-status [REPO=name]` | Offline sync-target status using the same Git collector and renderer; cached refs are not fresh remote evidence | Registered checkout targets only |
-| `make sync-check [REPO=name]` | **Fetches**, updating remote-tracking refs; no merge, rebase or push | Same selected sync targets |
-| `make sync [REPO=name]` | Fetches again, integrates and publishes | Same selected sync targets |
+| `make sync-check [REPO=name]` | **Fetches**, updating remote-tracking refs; previews which pushes would be audited, without auditing, merging, rebasing or pushing | Same selected sync targets |
+| `make sync [REPO=name]` | Fetches again, integrates and audits before each push | Same selected sync targets |
 
 For the three scoped targets, an omitted `REPO` means workspace root plus every registered
 repository. `REPO=example-api` selects only that registered checkout, excluding the workspace
@@ -297,6 +298,19 @@ agent authority: preserve attended confirmations, destination/refspec checks, na
 publication gates and stricter member rules. A preview is not push approval. For attended agent
 work, run non-interactively without `--yes`; divergence requires separately authorized handling.
 The operation is non-atomic and remote state may change between preview and execution.
+
+Each checkout with commits to push is audited in its own worktree, after any approved rebase.
+Sync runs `~/.agents/skills/artifact-hygiene/scripts/artifact_hygiene.py` and applies the same
+[report contract](../../claude/artifact-hygiene-gate/#report-contract) as the Claude and Codex
+push hooks. A complete clean report allows the push; a complete advisory report shows severity
+counts before allowing it. Blocking findings, incomplete or invalid reports, missing tools,
+timeouts, or a changed checkout on recheck skip that push, fail the overall run and leave the
+other repositories to continue. A successful local rebase is not rolled back on denial.
+Allow up to 11 minutes per audit plus shutdown. The audit needs Gitleaks and inherits the
+helper's `origin`-based publication assumptions; it does not validate push destinations or
+refspecs. Neither audit nor preview replaces attended approval. Both `sync` and `sync-check`
+reject [inherited Git overrides](../../claude/artifact-hygiene-gate/#harness-credential-flags)
+before fetching, except for the same two reviewed credential-prompt flags as the hook.
 
 `make beads-sync` is the Beads counterpart: for each unique store it runs `bd dolt pull`
 then `bd dolt push` against `origin` (`project-workspace beads-sync --remote NAME`

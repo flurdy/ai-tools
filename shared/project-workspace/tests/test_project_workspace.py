@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -12,6 +15,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT = Path(__file__).resolve().parents[1]
 CLI = PROJECT / "project-workspace"
@@ -323,9 +327,11 @@ class ProjectWorkspaceTest(unittest.TestCase):
         dirty: int = 0,
         after_fetch: bool = False,
         branch: str = "main",
+        after_rebase: bool = False,
     ) -> None:
-        suffix = "-after-fetch" if after_fetch else ""
+        suffix = "-after-rebase" if after_rebase else "-after-fetch" if after_fetch else ""
         (repository / ".git" / f"project-workspace-status{suffix}").write_text(
+            f"# branch.oid {'1' * 40}\n"
             f"# branch.head {branch}\n"
             "# branch.upstream origin/main\n"
             f"# branch.ab +{ahead} -{behind}\n" + "1 changed\n" * dirty,
@@ -348,6 +354,12 @@ class ProjectWorkspaceTest(unittest.TestCase):
             (repository / ".git" / name).write_text(value, encoding="utf-8")
 
     def sync_workspace_with(self, name: str, repositories: list[str]) -> Path:
+        home = self.root / "home"
+        self.environment["HOME"] = str(home)
+        self.audit = home / ".agents/skills/artifact-hygiene/scripts/artifact_hygiene.py"
+        self.audit.parent.mkdir(parents=True)
+        shutil.copyfile(PROJECT / "tests/fixtures/audit.py", self.audit)
+        self.audit.chmod(0o700)
         workspace = self.create_workspace(name)
         self.set_git_status(workspace, "# branch.head main\n")
         for repository in repositories:
@@ -2948,7 +2960,7 @@ all-status: custom-status
 
     def test_sync_selection_limits_fetch_and_publication_to_one_checkout(self) -> None:
         workspace = self.sync_selection_fixture()
-        for flags, expected in ((["--dry-run"], "would push 2"), ([], "pushed 2")):
+        for flags, expected in ((["--dry-run"], "would audit then push 2"), ([], "pushed 2")):
             with self.subTest(flags=flags):
                 self.command_log.write_text("")
                 Path(f"{self.command_log}.targets").write_text("")
@@ -2960,7 +2972,8 @@ all-status: custom-status
                 commands = self.command_log.read_text()
                 self.assertEqual(commands.count("git fetch --quiet"), 1)
                 self.assertEqual(commands.count("git push"), 0 if flags else 1)
-                self.assertEqual(commands.count("git status "), 2)
+                self.assertEqual(commands.count("git status "), 2 if flags else 3)
+                self.assertEqual(commands.count("audit "), 0 if flags else 1)
                 self.assertNotIn("git merge", commands)
                 self.assertNotIn("git rebase", commands)
                 self.assertFalse((self.root / "service" / "Makefile").exists())
@@ -3000,7 +3013,7 @@ all-status: custom-status
                     self.command_log.write_text("")
                     Path(f"{self.command_log}.targets").write_text("")
                     result = subprocess.run(
-                        ["make", "--no-print-directory", target, *selection], cwd=workspace,
+                        ["make", "--no-print-directory", target, *selection], cwd=workspace, check=False,
                         env=self.environment, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                     )
                     valid = not selection or selection == ["REPO=service"]
@@ -3031,7 +3044,7 @@ all-status: custom-status
             with self.subTest(selection=selection):
                 self.command_log.write_text("")
                 result = subprocess.run(
-                    ["make", "--no-print-directory", "sync-check"], cwd=workspace,
+                    ["make", "--no-print-directory", "sync-check"], cwd=workspace, check=False,
                     env={**self.environment, "REPO": selection},
                     capture_output=True, text=True, stdin=subprocess.DEVNULL,
                 )
@@ -3048,7 +3061,7 @@ all-status: custom-status
                 self.command_log.write_text("")
                 result = subprocess.run(
                     ["make", "--no-print-directory", "sync-check", f"REPO={selection}"],
-                    cwd=workspace, env=self.environment, capture_output=True, text=True,
+                    cwd=workspace, env=self.environment, capture_output=True, text=True, check=False,
                     stdin=subprocess.DEVNULL,
                 )
                 self.assertFalse((workspace / "injected").exists())
@@ -3065,6 +3078,134 @@ all-status: custom-status
         self.assertNotIn("sibling (", result.stdout)
         self.assertNotIn("workspace (.)", result.stdout)
         self.assert_no_sync_mutations()
+
+    def test_sync_rejects_git_redirects_but_allows_credential_prompt_flags(self) -> None:
+        workspace = self.sync_selection_fixture()
+        for override in ({"GIT_DIR": "other"}, {
+            "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "remote.origin.pushurl",
+            "GIT_CONFIG_VALUE_0": "UNSAFE-REDIRECT",
+        }):
+            with patch.dict(self.environment, override):
+                for flags in ([], ["--dry-run"]):
+                    result = self.run_cli("sync", "--workspace", str(workspace), *flags, check=False)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("unsafe Git environment", result.stderr)
+                    self.assertNotIn("UNSAFE-REDIRECT", result.stderr)
+                    self.assert_no_sync_mutations()
+                    self.assertNotIn("audit ", self.command_log.read_text())
+        self.environment.update({
+            "GIT_CONFIG_COUNT": "2",
+            "GIT_CONFIG_KEY_0": "credential.interactive", "GIT_CONFIG_VALUE_0": "false",
+            "GIT_CONFIG_KEY_1": "credential.guiPrompt", "GIT_CONFIG_VALUE_1": "false",
+        })
+        self.run_cli("sync", "--workspace", str(workspace), "--repo=service")
+        self.assertIn("git push", self.command_log.read_text())
+
+    def test_sync_audit_timeouts_continue_to_the_next_repository(self) -> None:
+        workspace = self.sync_workspace_with("timeout", ["hang", "closed", "healthy"])
+        for name in ("hang", "closed", "healthy"):
+            self.set_tracking_status(self.root / name, ahead=1, behind=0)
+            (self.root / name / ".git/project-workspace-audit").write_text(name)
+        sync = runpy.run_path(str(CLI))["sync_workspace"]
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, self.environment),
+            patch.dict(sync.__globals__, AUDIT_TIMEOUT_SECONDS=1),
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertFalse(sync(workspace, False, False))
+        self.assertEqual(output.getvalue().count("audit timed out"), 2)
+        self.assertEqual(
+            [path for path, command in self.sync_target_commands() if command == "push"],
+            [str(self.root / "healthy")],
+        )
+
+    def test_sync_denies_missing_or_crashed_validator(self) -> None:
+        workspace = self.sync_selection_fixture()
+        push = runpy.run_path(str(CLI))["push_repository"]
+        status = push.__globals__["GitStatus"]("main", "origin/main", 2, 0, 0, "1" * 40)
+        with patch.dict(os.environ, self.environment), patch.dict(push.__globals__, AUDIT_GATE=self.root):
+            missing = push(workspace, "workspace", status)
+            self.assertTrue(missing.failed)
+            self.assertIn("validator missing", missing.summary)
+            for script in ("raise RuntimeError('UNSAFE')", ""):
+                (self.root / "artifact_hygiene_report.py").write_text(script)
+                failed = push(workspace, "workspace", status)
+                self.assertTrue(failed.failed)
+                self.assertIn("validation failed", failed.summary)
+                self.assertNotIn("UNSAFE", failed.summary)
+        self.assertNotIn("git push", self.command_log.read_text())
+
+    def test_sync_requires_a_clean_head_and_verified_post_rebase_status(self) -> None:
+        workspace = self.sync_workspace_with("invalid", ["dirty", "diverged", "healthy"])
+        self.set_git_status(workspace, "# branch.head main\n# branch.upstream origin/main\n# branch.ab +1 -0\n")
+        for name in ("dirty", "diverged", "healthy"):
+            self.set_tracking_status(self.root / name, ahead=1, behind=int(name == "diverged"))
+        self.set_tracking_status(self.root / "dirty", ahead=1, behind=0, dirty=1, after_fetch=True)
+        result = self.run_cli("sync", "--workspace", str(workspace), "--yes", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.count("cannot verify clean HEAD"), 2)
+        self.assertIn("cannot verify branch; push skipped", result.stdout)
+        commands = self.command_log.read_text()
+        self.assertEqual(commands.count("audit "), 1)
+        self.assertIn(f"audit {self.root / 'healthy'}", commands)
+        self.assertEqual(commands.count("git push"), 1)
+
+    def test_sync_audits_each_push_and_continues_after_denials(self) -> None:
+        denied = ["block", "partial", "invalid", "inconsistent", "oversize", "failed", "changed"]
+        workspace = self.sync_workspace_with("sync-audits", [*denied, "advisory", "clean"])
+        self.set_tracking_status(workspace, ahead=1, behind=0)
+        for name in [*denied, "advisory", "clean"]:
+            directory = self.root / name
+            self.set_tracking_status(directory, ahead=1, behind=0)
+            (directory / ".git/project-workspace-audit").write_text(name)
+
+        result = self.run_cli("sync", "--workspace", str(workspace), check=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("UNSAFE-REPORT-TEXT", result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        for name in denied:
+            self.assertRegex(result.stdout, rf"(?m)^{name} \(repos/{name}\) +\| ERROR: .*push")
+        self.assertIn("blocking findings: high=1", result.stdout)
+        self.assertIn("audit helper failed", result.stdout)
+        self.assertIn("invalid audit report", result.stdout)
+        self.assertIn("changed during audit", result.stdout)
+        self.assertIn("advisory findings: high=1", result.stdout)
+        self.assertIn("clean (repos/clean)", result.stdout)
+        self.assertEqual(
+            [path for path, command in self.sync_target_commands() if command == "push"],
+            [str(workspace), str(self.root / "advisory"), str(self.root / "clean")],
+        )
+        self.assertEqual(self.command_log.read_text().count("audit "), len(denied) + 3)
+
+    def test_sync_denies_missing_or_non_executable_auditor(self) -> None:
+        workspace = self.sync_workspace_with("sync-missing", ["ahead"])
+        self.set_tracking_status(self.root / "ahead", ahead=1, behind=0)
+        self.audit.chmod(0o600)
+        for missing in (False, True):
+            if missing:
+                self.audit.unlink()
+            result = self.run_cli("sync", "--workspace", str(workspace), check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("artifact-hygiene", result.stdout)
+            self.assertNotIn("git push", self.command_log.read_text())
+
+    def test_sync_only_audits_remaining_work_after_rebase(self) -> None:
+        workspace = self.sync_workspace_with("sync-rebased", ["empty", "blocked"])
+        for name, remaining in (("empty", 0), ("blocked", 1)):
+            directory = self.root / name
+            self.set_tracking_status(directory, ahead=2, behind=1)
+            self.set_tracking_status(directory, ahead=remaining, behind=0, after_rebase=True)
+            (directory / ".git/project-workspace-audit").write_text("block")
+        result = self.run_cli("sync", "--workspace", str(workspace), "--yes", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("blocking findings: high=1", result.stdout)
+        self.assertIn("already rebased onto origin/main", result.stdout)
+        commands = self.command_log.read_text()
+        self.assertEqual(commands.count("audit "), 1)
+        self.assertIn(f"audit {self.root / 'blocked'}", commands)
+        self.assertNotIn("git push", commands)
 
     def test_sync_publishes_ahead_work_and_reports_skips(self) -> None:
         workspace = self.sync_workspace_with(
@@ -3098,6 +3239,8 @@ all-status: custom-status
             result.stdout,
         )
         self.assertEqual(1, commands.count("git push"))
+        self.assertEqual(1, commands.count("audit "))
+        self.assertIn(f"audit {self.root / 'ahead'}", commands)
         self.assertEqual(2, commands.count("git fetch --quiet"))
         self.assertNotIn("git worktree list", commands)
 
@@ -3116,6 +3259,7 @@ all-status: custom-status
         )
         commands = self.command_log.read_text(encoding="utf-8")
         self.assertIn("git merge --ff-only origin/main", commands)
+        self.assertNotIn("audit ", commands)
         self.assertNotIn("git push", commands)
 
     def test_sync_rebases_diverged_repository_only_with_consent(self) -> None:
@@ -3129,12 +3273,17 @@ all-status: custom-status
         )
         self.assertNotIn("git rebase", self.command_log.read_text(encoding="utf-8"))
 
+        directory = self.root / "diverged"
+        self.assertNotIn("audit ", self.command_log.read_text())
+        (directory / ".git/project-workspace-audit").write_text("advisory")
+        self.set_tracking_status(directory, ahead=2, behind=0, after_rebase=True)
         approved = self.run_cli("sync", "--workspace", str(workspace), "--yes")
 
+        self.assertIn("advisory findings: high=1", approved.stdout)
         self.assertIn("rebased onto origin/main and pushed 2", approved.stdout)
         commands = self.command_log.read_text(encoding="utf-8")
-        self.assertIn("git rebase origin/main", commands)
-        self.assertIn("git push", commands)
+        self.assertLess(commands.index("git rebase origin/main"), commands.index("audit "))
+        self.assertLess(commands.index("audit "), commands.index("git push"))
 
     def test_sync_reports_repository_failures_without_stopping(self) -> None:
         workspace = self.sync_workspace_with(
@@ -3175,10 +3324,11 @@ all-status: custom-status
 
         result = self.run_cli("sync", "--workspace", str(workspace), "--dry-run")
 
-        self.assertIn("would push 6 to origin/main", result.stdout)
+        self.assertIn("would audit then push 6 to origin/main", result.stdout)
+        self.assertNotIn("audit ", self.command_log.read_text())
         self.assertIn("would fast-forward 4 from origin/main", result.stdout)
         self.assertIn(
-            "would rebase 2 onto origin/main and push (behind 3)", result.stdout
+            "would rebase 2 onto origin/main, audit then push (behind 3)", result.stdout
         )
         commands = self.command_log.read_text(encoding="utf-8")
         self.assertIn("git fetch --quiet", commands)
@@ -3201,7 +3351,7 @@ all-status: custom-status
         )
 
         self.assertIn("=== WORKSPACE SYNC ===", result.stdout)
-        self.assertIn("would push 3 to origin/main", result.stdout)
+        self.assertIn("would audit then push 3 to origin/main", result.stdout)
         self.assertNotIn("git push", self.command_log.read_text(encoding="utf-8"))
 
     def test_doctor_distinguishes_unconfigured_and_partial_mgit(self) -> None:

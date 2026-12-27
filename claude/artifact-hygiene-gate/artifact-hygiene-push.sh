@@ -25,35 +25,10 @@ fi
 # chains can change directory or hide another Git invocation, so auditing any inferred
 # fallback would create false assurance.
 [[ "$command" != *$'\n'* ]] || deny_unproven_repo
-for variable in GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
-  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_CEILING_DIRECTORIES \
-  GIT_DISCOVERY_ACROSS_FILESYSTEM GIT_CONFIG GIT_CONFIG_PARAMETERS \
-  GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM; do
-  [[ -z "${!variable+x}" ]] || deny_unproven_repo
-done
-
-# Allow only the harness flags that disable credential prompts, never credential helpers.
-python3 -I -c '
-import os
-import sys
-
-count = os.environ.get("GIT_CONFIG_COUNT", "0")
-if count not in ("0", "1", "2"):
-    sys.exit(1)
-allowed = {"credential.interactive", "credential.guiPrompt"}
-expected = set()
-seen = set()
-for index in range(int(count)):
-    key_name = f"GIT_CONFIG_KEY_{index}"
-    value_name = f"GIT_CONFIG_VALUE_{index}"
-    key = os.environ.get(key_name)
-    if key not in allowed or key in seen or os.environ.get(value_name) != "false":
-        sys.exit(1)
-    seen.add(key)
-    expected.update((key_name, value_name))
-actual = {name for name in os.environ if name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
-sys.exit(0 if actual == expected else 1)
-' 2>/dev/null || deny_unproven_repo
+# Follow installed Claude/Codex links to the validator in this checkout.
+gate="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null)" || deny_unproven_repo
+validator="${gate%/*}/artifact_hygiene_report.py"
+python3 -I "${gate%/*}/git_environment.py" 2>/dev/null || deny_unproven_repo
 
 read -r -a words <<< "$command"
 for word in "${words[@]}"; do
@@ -94,84 +69,15 @@ audit="$HOME/.agents/skills/artifact-hygiene/scripts/artifact_hygiene.py"
 
 # Keep report bytes off shell variables/argv; only fixed diagnostics and counts return.
 if summary="$(
-  (cd "$repo" && "$audit") 2>/dev/null | python3 -I -c '
-import json
-import sys
-
-
-def require(condition):
-    if not condition:
-        raise ValueError()
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result)
-        result[key] = value
-    return result
-
-
-def reject_constant(_value):
-    raise ValueError()
-
-
-try:
-    raw = sys.stdin.buffer.read(4_000_001)
-    require(len(raw) <= 4_000_000)
-    report = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
-                        parse_constant=reject_constant)
-    require(isinstance(report, dict))
-    require(report["schemaVersion"] == "artifact-hygiene/v2")
-    require(report["status"] == "complete")
-    require(isinstance(report["coverage"], list))
-    sources = set()
-    for entry in report["coverage"]:
-        require(isinstance(entry, dict))
-        source = entry["source"]
-        require(isinstance(source, str) and bool(source))
-        require(source not in sources)
-        sources.add(source)
-        require(entry["status"] == "complete")
-        require(entry["errors"] == [] and entry["limits"] == [])
-    require({"working-tree", "branch-history", "custom-detectors"} <= sources)
-    findings = report["findings"]
-    require(isinstance(findings, list))
-    counts = {
-        grade: {severity: 0 for severity in ("critical", "high", "medium", "low", "info")}
-        for grade in ("advisory", "block")
-    }
-    for finding in findings:
-        require(isinstance(finding, dict))
-        require(isinstance(finding["category"], str) and bool(finding["category"]))
-        severity = finding["severity"]
-        require(isinstance(severity, str) and severity in counts["block"])
-        require(isinstance(finding["policy"], dict))
-        grade = finding["policy"]["grade"]
-        require(isinstance(grade, str) and grade in counts)
-        require(severity != "critical" or grade == "block")
-        counts[grade][severity] += 1
-    expected = "block" if any(counts["block"].values()) else "advisory" if findings else "clean"
-    require(report["verdict"] == expected)
-except Exception:
-    print("invalid audit report")
-    sys.exit(2)
-
-for grade, label in (("advisory", "advisory"), ("block", "blocking")):
-    summary = [f"{severity}={count}" for severity, count in counts[grade].items() if count]
-    if summary:
-        print(label + " findings: " + ", ".join(summary))
-if any(counts["block"].values()):
-    sys.exit(2)
-' 2>/dev/null
+  (cd "$repo" && "$audit") 2>/dev/null | python3 -I "$validator" 2>/dev/null
   results=("${PIPESTATUS[@]}")
   if [[ "${results[0]}" -ne 0 ]]; then
     printf '\naudit helper failed or returned incomplete coverage (exit %s)\n' "${results[0]}"
     exit 2
   fi
   exit "${results[1]}"
-)"; then
-  if [[ -n "$summary" ]]; then
+)" && [[ -n "$summary" ]]; then
+  if [[ "$summary" != clean ]]; then
     printf '%s\n' "$summary"
   fi
   echo "artifact-hygiene passed 'git push' for $repo"

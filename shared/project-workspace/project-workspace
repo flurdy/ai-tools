@@ -27,6 +27,9 @@ MGIT_SKILL_NAME = "setup-multirepo-git"
 BEADS_HEALTH_TIMEOUT_SECONDS = 5
 STATUS_TIMEOUT_SECONDS = 5
 SYNC_TIMEOUT_SECONDS = 120
+# Allow the auditor's 600-second deadline plus cleanup, as in the Bash hook.
+AUDIT_TIMEOUT_SECONDS = 660
+AUDIT_GATE = ROOT.parents[1] / "claude/artifact-hygiene-gate"
 STATUS_ISSUE_LIMIT = 20
 STATUS_WORKTREE_LIMIT = 20
 INVENTORY_WORKTREE_LIMIT = 200
@@ -57,6 +60,7 @@ class GitStatus:
     ahead: int | None
     behind: int | None
     dirty: int
+    head: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1303,13 +1307,16 @@ def run_repository_command_before(
 
 
 def parse_git_status(output: str) -> GitStatus:
+    head = None
     branch = "?"
     upstream: str | None = None
     ahead: int | None = None
     behind: int | None = None
     dirty = 0
     for line in output.splitlines():
-        if line.startswith("# branch.head "):
+        if line.startswith("# branch.oid "):
+            head = line.removeprefix("# branch.oid ")
+        elif line.startswith("# branch.head "):
             branch = line.removeprefix("# branch.head ")
         elif line.startswith("# branch.upstream "):
             upstream = line.removeprefix("# branch.upstream ")
@@ -1319,7 +1326,7 @@ def parse_git_status(output: str) -> GitStatus:
                 ahead, behind = (int(value) for value in match.groups())
         elif not line.startswith("# "):
             dirty += 1
-    return GitStatus(branch, upstream, ahead, behind, dirty)
+    return GitStatus(branch, upstream, ahead, behind, dirty, head)
 
 
 def repository_git_status(directory: Path) -> tuple[GitStatus | None, str | None]:
@@ -1434,12 +1441,12 @@ def repository_worktrees(directory: Path) -> tuple[list[Path], str | None]:
     return [entry.path for entry in entries], error
 
 
-def stop_process(process: subprocess.Popen[bytes]) -> None:
+def stop_process(process: subprocess.Popen[bytes], grace: float = 1) -> None:
     if process.poll() is not None:
         return
     process.terminate()
     try:
-        process.wait(timeout=1)
+        process.wait(timeout=grace)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
@@ -2317,11 +2324,68 @@ def rebase_approved(label: str, upstream: str, assume_yes: bool) -> tuple[bool, 
     return False, f"skipped (rebase onto {upstream} declined)"
 
 
-def push_repository(directory: Path, upstream: str, ahead: int) -> SyncOutcome:
+def audit_repository(directory: Path) -> SyncOutcome:
+    """Pipe the report straight to the hook's bounded, isolated validator."""
+    helper = Path.home() / ".agents/skills/artifact-hygiene/scripts/artifact_hygiene.py"
+    if not helper.is_absolute() or not helper.is_file() or not os.access(helper, os.X_OK):
+        return SyncOutcome("audit helper missing or not executable", failed=True)
+    validator = AUDIT_GATE / "artifact_hygiene_report.py"
+    if not validator.is_file():
+        return SyncOutcome("audit validator missing", failed=True)
+    deadline = monotonic() + AUDIT_TIMEOUT_SECONDS
+    try:
+        with subprocess.Popen(
+            [helper], cwd=directory, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ) as audit:
+            assert audit.stdout is not None
+            try:
+                validation = subprocess.run(
+                    [sys.executable, "-I", validator],
+                    stdin=audit.stdout, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    timeout=AUDIT_TIMEOUT_SECONDS, check=False,
+                )
+                audit.stdout.close()
+                code = audit.wait(timeout=max(0, deadline - monotonic()))
+            finally:
+                stop_process(audit, grace=5)
+    except subprocess.TimeoutExpired:
+        return SyncOutcome("audit timed out", failed=True)
+    except OSError:
+        return SyncOutcome("audit helper or validator unavailable", failed=True)
+    if validation.returncode not in (0, 2) or not validation.stdout.strip() or not validation.stdout.isascii():
+        return SyncOutcome("audit report validation failed", failed=True)
+    if code != 0:
+        return SyncOutcome(
+            f"audit helper failed or returned incomplete coverage (exit {code})", failed=True
+        )
+    summary = "; ".join(validation.stdout.decode("ascii").splitlines())
+    if validation.returncode != 0:
+        return SyncOutcome(summary, failed=True)
+    return SyncOutcome("" if summary == "clean" else summary)
+
+
+def push_repository(directory: Path, label: str, status: GitStatus) -> SyncOutcome:
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", status.head or "") or status.dirty:
+        return SyncOutcome("ERROR: cannot verify clean HEAD; push skipped", failed=True)
+    audit = audit_repository(directory)
+    if audit.failed:
+        return SyncOutcome(
+            f"ERROR: artifact-hygiene denied push: {audit.summary}; run /artifact-hygiene",
+            failed=True,
+        )
+    if audit.summary:
+        print(f"{label} | artifact-hygiene: {audit.summary}", flush=True)
+    # An audit can take minutes. Do not publish a different tip or branch on its result.
+    current, error = repository_git_status(directory)
+    if error or current != status:
+        return SyncOutcome(
+            "ERROR: repository unavailable or changed during audit; push skipped", failed=True
+        )
     error = run_sync_step(["git", "push"], directory)
     if error is not None:
         return SyncOutcome(f"ERROR: push failed: {error}", failed=True)
-    return SyncOutcome(f"pushed {ahead} to {upstream}")
+    return SyncOutcome(f"pushed {status.ahead} to {status.upstream}")
 
 
 def integrate_repository(
@@ -2344,11 +2408,11 @@ def integrate_repository(
         return SyncOutcome(f"fast-forwarded {behind} from {upstream}")
     if not behind:
         if dry_run:
-            return SyncOutcome(f"would push {ahead} to {upstream}")
-        return push_repository(directory, upstream, ahead)
+            return SyncOutcome(f"would audit then push {ahead} to {upstream}")
+        return push_repository(directory, label, status)
     if dry_run:
         return SyncOutcome(
-            f"would rebase {ahead} onto {upstream} and push (behind {behind})"
+            f"would rebase {ahead} onto {upstream}, audit then push (behind {behind})"
         )
     approved, declined = rebase_approved(label, upstream, assume_yes)
     if not approved:
@@ -2359,10 +2423,20 @@ def integrate_repository(
         return SyncOutcome(
             f"ERROR: rebase onto {upstream} was aborted: {error}", failed=True
         )
-    pushed = push_repository(directory, upstream, ahead)
+    rebased, error = repository_git_status(directory)
+    if (
+        error or rebased is None or rebased.branch != status.branch
+        or rebased.upstream != upstream or rebased.behind != 0 or rebased.ahead is None
+    ):
+        return SyncOutcome(
+            f"ERROR: rebased onto {upstream}; cannot verify branch; push skipped", failed=True
+        )
+    if not rebased.ahead:
+        return SyncOutcome(f"rebased onto {upstream}; nothing to push")
+    pushed = push_repository(directory, label, rebased)
     if pushed.failed:
-        return pushed
-    return SyncOutcome(f"rebased onto {upstream} and pushed {ahead}")
+        return SyncOutcome(f"{pushed.summary} (already rebased onto {upstream})", failed=True)
+    return SyncOutcome(f"rebased onto {upstream} and pushed {rebased.ahead}")
 
 
 def sync_repository(
@@ -2407,6 +2481,16 @@ def sync_workspace(
     root: Path, dry_run: bool, assume_yes: bool, selectors: list[str] | None = None
 ) -> bool:
     workspace_root = Path(os.path.abspath(root.expanduser()))
+    # Git honors inherited overrides that the auditor intentionally strips.
+    # Refuse the entire invocation before discovery or fetch, including previews.
+    try:
+        subprocess.run(
+            [sys.executable, "-I", AUDIT_GATE / "git_environment.py"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=True, timeout=STATUS_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise WorkspaceError("artifact-hygiene: unsafe Git environment or check unavailable") from None
     manifest, _readme = load_workspace_manifest(workspace_root)
     targets = sync_targets(workspace_root, manifest, selectors)
     print("=== WORKSPACE SYNC ===")
@@ -2613,13 +2697,13 @@ def parser() -> argparse.ArgumentParser:
     )
 
     sync = subcommands.add_parser(
-        "sync", help="fetch, integrate, and publish repository work"
+        "sync", help="fetch, integrate, audit and publish repository work"
     )
     sync.add_argument(
         "--workspace", type=Path, default=Path.cwd(), help="workspace root"
     )
     sync.add_argument(
-        "--dry-run", action="store_true", help="fetch and preview without integrating or pushing"
+        "--dry-run", action="store_true", help="fetch and preview without integrating, auditing or pushing"
     )
     sync.add_argument(
         "--yes",

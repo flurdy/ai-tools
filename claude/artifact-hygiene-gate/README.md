@@ -3,11 +3,16 @@
 Runs the portable [artifact-hygiene audit](https://github.com/flurdy/agent-skills/tree/main/skills/artifact-hygiene)
 before detected `git push` commands in Claude Code's Bash tool. The audit remains owned by
 agent-skills; this thin client hook maps its result to allow or deny without copying detectors.
+[Workspace Git sync](../../shared/project-workspace/#git-synchronization-scope-and-evidence)
+uses the same report validator and inherited Git environment check, without going through the hook.
 Originally promoted from the dotfiles hook.
 
 ## Files
 
 - `artifact-hygiene-push.sh`: `PreToolUse(Bash)` hook.
+- `artifact_hygiene_report.py`: shared v2 report validator; reads stdin, writes only a clean marker,
+  fixed diagnostics or severity counts.
+- `git_environment.py`: shared preflight for inherited Git overrides.
 - `settings.artifact-hygiene-gate.fragment.json`: hook registration with a 660-second timeout.
 - `artifact-hygiene-push.test.sh`: isolated hook, settings and installation tests.
 - `artifact-hygiene-report.test.py`: report-contract and safe-output regressions, called by that suite.
@@ -29,7 +34,8 @@ including Kitty title hooks, rather than replacing them. Installation does not e
 
 An existing dotfiles-managed installation may instead link its hook to this source and retain
 its outer `~/.claude/hooks/` link and registration. Either way, ai-tools is the only editable
-hook source; running `make install` replaces that two-link chain with a direct link.
+hook source; running `make install` replaces that two-link chain with a direct link. The hook
+resolves its validator and preflight beside the real checkout script, not beside the installed link.
 
 ## Behaviour
 

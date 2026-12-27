@@ -270,7 +270,7 @@ class ReportGateTests(unittest.TestCase):
         binaries.mkdir(exist_ok=True)
         python = binaries / "python3"
         python.write_text(
-            '#!/bin/sh\ncase "$3" in *os.environ*) '
+            '#!/bin/sh\ncase "$2" in */git_environment.py) '
             f"echo {SENTINEL} >&2; exit 1;; esac\n"
             f'exec {shlex.quote(sys.executable)} "$@"\n'
         )
@@ -444,7 +444,7 @@ class ReportGateTests(unittest.TestCase):
         binaries.mkdir(exist_ok=True)
         python = binaries / "python3"
         python.write_text(
-            '#!/bin/sh\ncase "$3" in *sys.stdin.buffer*) '
+            '#!/bin/sh\ncase "$2" in */artifact_hygiene_report.py) '
             f"echo {SENTINEL} >&2; exit 1;; esac\n"
             f'exec {shlex.quote(sys.executable)} "$@"\n'
         )
