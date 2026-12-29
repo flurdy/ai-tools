@@ -26,7 +26,7 @@ Then configure Claude Code to use it as the statusline command. Merge the permis
 - Uses `gh` opportunistically to cache PR state. Disable with `CLAUDE_STATUSLINE_PR=0`.
 - Uses `bd`, `jq`, and GNU `timeout`/`gtimeout` opportunistically to cache Beads work counts.
 - Uses the `worktree-cotenancy` hook opportunistically to count sessions sharing a worktree.
-- Reads `~/.claude/settings.json` for effort display when available.
+- Shows the session's effort from `effort.level` in the statusline input; hidden when the model does not support effort.
 
 Useful environment variables:
 

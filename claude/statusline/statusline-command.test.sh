@@ -119,14 +119,14 @@ clear_git_status_cache() {
 render() {
   local cwd=$1 mode=${2:-table} command_path=${3:-$TEST_ROOT/bin:$PATH}
   local limits=${RATE_LIMITS:-'{"five_hour":{"used_percentage":20},"seven_day":{"used_percentage":30}}'}
-  jq -cn --arg cwd "$cwd" --argjson limits "$limits" '{
+  jq -cn --arg cwd "$cwd" --argjson limits "$limits" --arg effort "${EFFORT:-}" '{
     cwd: $cwd,
     model: {id: "claude-opus-4-8", display_name: "Opus"},
     cost: {total_cost_usd: 1.23, total_duration_ms: 65000},
     context_window: {used_percentage: 10},
     rate_limits: $limits,
     session_id: "beads-statusline-test"
-  }' | env \
+  } + (if $effort == "" then {} else {effort: {level: $effort}} end)' | env \
     PATH="$command_path" \
     COLUMNS=240 \
     LINES=60 \
@@ -164,6 +164,19 @@ assert_contains "$output" "7d"
 output=$(RATE_LIMITS='{}' render "$TEST_ROOT/plain" table)
 assert_not_contains "$output" "5h"
 assert_not_contains "$output" "7d"
+
+# Effort is the session's own level, never the saved default in settings.json.
+mkdir -p "$TEST_ROOT/home/.claude"
+printf '{"effortLevel":"high"}\n' > "$TEST_ROOT/home/.claude/settings.json"
+output=$(HOME="$TEST_ROOT/home" EFFORT=medium render "$TEST_ROOT/plain" table)
+assert_contains "$output" "⚡medium"
+assert_not_contains "$output" "⚡high"
+output=$(HOME="$TEST_ROOT/home" EFFORT=medium render "$TEST_ROOT/plain" compact)
+assert_contains "$output" "⚡Md"
+for layout in compact table; do
+  output=$(HOME="$TEST_ROOT/home" render "$TEST_ROOT/plain" "$layout")
+  assert_not_contains "$output" "⚡"
+done
 
 cat > "$TEST_ROOT/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
@@ -536,4 +549,4 @@ output=$(render "$GIT_WORKTREE")
 assert_not_contains "$output" "⚠"
 
 clear_git_status_cache
-printf 'Claude statusline Beads, Git-divergence and worktree co-tenancy tests passed\n'
+printf 'Claude statusline effort, Beads, Git-divergence and worktree co-tenancy tests passed\n'

@@ -653,9 +653,9 @@ if [ -n "$branch" ]; then
   fi
 fi
 
-# Effort level (read from settings.json)
+# Effort level (absent when the model does not support it)
 segment_effort=""
-effort_val=$(jq -r '.effortLevel // empty' ~/.claude/settings.json 2>/dev/null)
+effort_val=$(echo "$input" | jq -r '.effort.level // empty')
 if [ -n "$effort_val" ]; then
   segment_effort="${C_EFFORT}⚡${effort_val}${RST}"
 fi
